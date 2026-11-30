@@ -78,7 +78,10 @@ export function withRoute(ingress = [], hostname, service) {
 export async function routeTunnel(cf, accountId, tunnelId, hostname, port) {
   // 127.0.0.1, not localhost: on macOS "localhost" can resolve to ::1 first, where Bid Finder is not listening.
   const service = `http://127.0.0.1:${port}`;
-  const current = await cf('GET', `/accounts/${accountId}/cfd_tunnel/${tunnelId}/configurations`).catch(() => null);
+  // A failed read stops here: treating it as "no routes yet" would make the PUT
+  // below wipe every other hostname this tunnel serves. Only a successful read
+  // with no config (a brand-new tunnel) counts as empty.
+  const current = await cf('GET', `/accounts/${accountId}/cfd_tunnel/${tunnelId}/configurations`);
   const ingress = current?.config?.ingress || [];
   const existing = ingress.find((r) => r.hostname === hostname);
   if (existing?.service === service && ingress.at(-1)?.service?.startsWith('http_status:')) return 'kept';

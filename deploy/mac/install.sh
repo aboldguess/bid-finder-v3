@@ -59,6 +59,8 @@ if [[ -n "$PORT_ARG" ]] && ! [[ "$PORT_ARG" =~ ^[0-9]+$ && "$PORT_ARG" -ge 1 && 
 fi
 
 APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../pi/reach.sh
+. "$APP_DIR/deploy/pi/reach.sh"
 RUN_USER="$(id -un)"
 RUN_GROUP="$(id -gn)"
 ENV_FILE=/etc/bidfinder.env
@@ -94,11 +96,7 @@ port_busy() { sudo lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 ours_running() { sudo launchctl print system/com.bidfinder.web >/dev/null 2>&1; }
 
 echo "==> Settings file $ENV_FILE"
-case "$REACH" in
-  public) [[ "$TUNNEL" == 1 ]] && HOST=127.0.0.1 || HOST=0.0.0.0 ;;
-  lan) HOST=0.0.0.0 ;;
-  localhost) HOST=127.0.0.1 ;;
-esac
+HOST="$(reach_host "$REACH" "$TUNNEL")"
 if [[ ! -f "$ENV_FILE" ]]; then
   [[ -n "$DOMAIN" ]] || read -rp "    Public address for Bid Finder (for example bids.example.co.uk): " DOMAIN
   DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
@@ -114,7 +112,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   tmp="$(mktemp)"
   sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@PORT@|$PORT|" -e "s|@SESSION_SECRET@|$(secret)|" \
       -e "s|@SECRET_KEY@|$(secret)|" -e "s|@METRICS_TOKEN@|$(secret)|" \
-      -e "s|^DATA_DIR=.*|DATA_DIR=$DATA_DIR|" -e "s|^HOST=.*|HOST=$HOST|" \
+      -e "s|^DATA_DIR=.*|DATA_DIR=$DATA_DIR|" -e "s|^HOST=.*|HOST=$HOST|" -e "s|^BASE_URL=.*|BASE_URL=$(reach_base_url "$REACH" "$DOMAIN" "$PORT")|" \
       -e "s|^# Localhost only:.*|# Who can reach it: 127.0.0.1 = this Mac only (the tunnel runs here), 0.0.0.0 = your network too.|" \
       -e "s|for the Pi,|for this Mac,|" -e "s|on this Pi|on this Mac|" -e "s|kept on the Pi|kept on this Mac|" \
       -e "s|sudo systemctl restart bidfinder-web bidfinder-worker|sudo launchctl kickstart -k system/com.bidfinder.web; sudo launchctl kickstart -k system/com.bidfinder.worker|" \
@@ -125,8 +123,8 @@ if [[ ! -f "$ENV_FILE" ]]; then
   echo "      sudo cat $ENV_FILE"
 else
   echo "    Already exists, keeping it."
-  DOMAIN="$(sed -nE 's|^BASE_URL=https?://||p' "$ENV_FILE" | tail -1)"
-  [[ -n "$PORT_ARG" ]] && sudo sed -i '' -E "s/^#? ?PORT=.*/PORT=$PORT_ARG/" "$ENV_FILE" && echo "    Port set to $PORT_ARG."
+  DOMAIN="$(env_domain "$ENV_FILE")"
+  [[ -n "$PORT_ARG" ]] && sudo sed -i '' -E -e "s/^#? ?PORT=.*/PORT=$PORT_ARG/" -e "s|^(BASE_URL=http://[^:/]+):[0-9]+|\\1:$PORT_ARG|" "$ENV_FILE" && echo "    Port set to $PORT_ARG."
 fi
 PORT="$(sed -nE 's/^PORT=([0-9]+).*/\1/p' "$ENV_FILE" | tail -1)"
 if ! ours_running && port_busy "$PORT"; then
@@ -207,7 +205,7 @@ echo
 case "$REACH" in
   public) [[ "$TUNNEL" == 1 ]] && echo "Done. Bid Finder is at https://$DOMAIN (through the Cloudflare Tunnel)." \
                                 || echo "Done. Bid Finder listens on port $PORT on every interface. Forward that port on your router to reach it from the internet." ;;
-  lan) echo "Done. Bid Finder is on your home network at http://$(ipconfig getifaddr en0 2>/dev/null || hostname):$PORT" ;;
+  lan) echo "Done. Bid Finder is on your home network at http://$(lan_ip):$PORT" ;;
   localhost) echo "Done. Bid Finder is on this Mac only, at http://127.0.0.1:$PORT" ;;
 esac
 echo "Next, create your administrator account:"

@@ -27,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Scripts parse with macOS's own bash 3.2
-        run: for f in deploy/mac/*.sh deploy/pi/healthcheck.sh deploy/pi/backup.sh deploy/pi/bidfinder; do /bin/bash -n "$f"; done
+        run: for f in deploy/mac/*.sh deploy/pi/reach.sh deploy/pi/healthcheck.sh deploy/pi/backup.sh deploy/pi/bidfinder; do /bin/bash -n "$f"; done
       - name: launchd files are valid once filled in
         run: |
           for f in deploy/mac/*.plist; do

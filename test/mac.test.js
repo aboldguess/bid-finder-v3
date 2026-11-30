@@ -48,3 +48,33 @@ test('mac and pi installers: same options for port and who can reach it', () => 
     assert.equal(spawnSync('bash', ['-n', file]).status, 0, `${file} parses`);
   }
 });
+
+test('installers: LAN and localhost installs get a plain-http address that sign-in works on', () => {
+  const run = (script) => spawnSync('bash', ['-c', `. deploy/pi/reach.sh; ${script}`], { encoding: 'utf8' }).stdout.trim();
+  assert.equal(run('reach_host public 1'), '127.0.0.1', 'behind the tunnel, only this machine');
+  assert.equal(run('reach_host public 0'), '0.0.0.0', 'without it, every interface for port forwarding');
+  assert.equal(run('reach_host lan 0'), '0.0.0.0');
+  assert.equal(run('reach_host localhost 0'), '127.0.0.1');
+  assert.equal(run('reach_base_url public bids.example.co.uk 3000'), 'https://bids.example.co.uk');
+  assert.equal(run('reach_base_url localhost bids.example.co.uk 3001'), 'http://127.0.0.1:3001');
+  assert.match(run('reach_base_url lan bids.example.co.uk 3002'), /^http:\/\/[^/:]+:3002$/);
+
+  // An http address turns secure-only cookies (and HSTS) off, so a session survives over plain http.
+  const cfg = spawnSync(process.execPath, ['-e', 'import("./src/config.js").then(({ config: c }) => console.log(c.secureCookies))'], { encoding: 'utf8', env: { ...process.env, BASE_URL: 'http://127.0.0.1:3001', SECURE_COOKIES: '' } });
+  assert.equal(cfg.stdout.trim(), 'false', cfg.stderr);
+
+  // A re-run still finds the domain (for email) when the address is an IP.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-reach-'));
+  const env = path.join(dir, 'bidfinder.env');
+  const filled = fs.readFileSync('deploy/pi/bidfinder.env.example', 'utf8').replaceAll('@DOMAIN@', 'bids.example.co.uk').replace(/^BASE_URL=.*$/m, 'BASE_URL=http://192.168.1.20:3000');
+  fs.writeFileSync(env, filled);
+  assert.equal(run(`env_domain ${env}`), 'bids.example.co.uk');
+  fs.writeFileSync(env, 'BASE_URL=https://old.example.co.uk\n');
+  assert.equal(run(`env_domain ${env}`), 'old.example.co.uk', 'settings files from before still work');
+
+  for (const file of ['deploy/mac/install.sh', 'deploy/pi/install.sh']) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /\. "\$APP_DIR\/deploy\/pi\/reach\.sh"/, `${file} uses the shared settings`);
+    assert.match(text, /BASE_URL=\$\(reach_base_url "\$REACH" "\$DOMAIN" "\$PORT"\)/, `${file} writes the address for the chosen reach`);
+  }
+});

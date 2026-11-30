@@ -47,6 +47,8 @@ done
 
 if [[ $EUID -ne 0 ]]; then echo "Run with sudo: sudo ./deploy/pi/install.sh"; exit 1; fi
 APP_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+# shellcheck source=../pi/reach.sh
+. "$APP_DIR/deploy/pi/reach.sh"
 RUN_USER="${SUDO_USER:-$(stat -c %U "$APP_DIR")}"
 [[ "$RUN_USER" == root ]] && { echo "Run this from your normal account with sudo, not as root."; exit 1; }
 ENV_FILE=/etc/bidfinder.env
@@ -74,11 +76,7 @@ port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
 ours_running() { systemctl is-active --quiet bidfinder-web 2>/dev/null; }
 
 echo "==> Settings file $ENV_FILE"
-case "$REACH" in
-  public) [[ "$TUNNEL" == 1 ]] && HOST=127.0.0.1 || HOST=0.0.0.0 ;;
-  lan) HOST=0.0.0.0 ;;
-  localhost) HOST=127.0.0.1 ;;
-esac
+HOST="$(reach_host "$REACH" "$TUNNEL")"
 if [[ ! -f "$ENV_FILE" ]]; then
   [[ -n "$DOMAIN" ]] || read -rp "    Public address for Bid Finder (for example bids.example.co.uk): " DOMAIN
   DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
@@ -93,15 +91,15 @@ if [[ ! -f "$ENV_FILE" ]]; then
   secret() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
   umask 077
   sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@PORT@|$PORT|" -e "s|@SESSION_SECRET@|$(secret)|" \
-      -e "s|@SECRET_KEY@|$(secret)|" -e "s|@METRICS_TOKEN@|$(secret)|" -e "s|^HOST=.*|HOST=$HOST|" \
+      -e "s|@SECRET_KEY@|$(secret)|" -e "s|@METRICS_TOKEN@|$(secret)|" -e "s|^HOST=.*|HOST=$HOST|" -e "s|^BASE_URL=.*|BASE_URL=$(reach_base_url "$REACH" "$DOMAIN" "$PORT")|" \
       "$APP_DIR/deploy/pi/bidfinder.env.example" > "$ENV_FILE"
   echo "    Created it with new secrets. Keep a copy somewhere safe (not with the backups):"
   echo "      sudo cat $ENV_FILE"
 else
   echo "    Already exists, keeping it."
-  DOMAIN="$(sed -n 's|^BASE_URL=https\?://||p' "$ENV_FILE" | tail -1)"
+  DOMAIN="$(env_domain "$ENV_FILE")"
   if [[ -n "$PORT_ARG" ]]; then
-    sed -i -E "s/^#? ?PORT=.*/PORT=$PORT_ARG/" "$ENV_FILE"
+    sed -i -E -e "s/^#? ?PORT=.*/PORT=$PORT_ARG/" -e "s|^(BASE_URL=http://[^:/]+):[0-9]+|\\1:$PORT_ARG|" "$ENV_FILE"
     echo "    Port set to $PORT_ARG."
   fi
 fi

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { CloudflareError, TOKEN_URL, findCloudflared, serviceCommands, installService, setupTunnel, withRoute } from '../deploy/cloudflare/tunnel.js';
 
-function fakeCloudflare({ tunnels = [], ingress = null, dns = [], zeroTrust = true, idps = [], policies = [], apps = [] } = {}) {
+function fakeCloudflare({ tunnels = [], ingress = null, dns = [], zeroTrust = true, idps = [], policies = [], apps = [], configReadFails = false } = {}) {
   const state = { tunnels: [...tunnels], ingress, dns: [...dns], idps: [...idps], policies: [...policies], apps: [...apps], calls: [] };
   let n = 0;
   const ok = (result) => ({ ok: true, status: 200, text: async () => JSON.stringify({ success: true, result }) });
@@ -23,6 +23,7 @@ function fakeCloudflare({ tunnels = [], ingress = null, dns = [], zeroTrust = tr
     let m = path.match(/^\/accounts\/acc1\/cfd_tunnel\/(\w+)\/token$/);
     if (m) return ok(`token-for-${m[1]}`);
     m = path.match(/^\/accounts\/acc1\/cfd_tunnel\/(\w+)\/configurations$/);
+    if (m && method === 'GET' && configReadFails) return bad(500, 'Internal error');
     if (m && method === 'GET') return ok({ config: state.ingress ? { ingress: state.ingress } : null });
     if (m && method === 'PUT') { state.ingress = data.config.ingress; return ok({}); }
     if (path === '/zones/zone1/dns_records' && method === 'GET') return ok(state.dns.filter((r) => r.name === searchParams.get('name')));
@@ -118,4 +119,12 @@ test('tunnel set-up helpers: routing rules and the boot service', () => {
   const ran = [];
   installService('TOK', { platform: 'linux', isRoot: true, bin: 'cloudflared', run: (cmd) => { ran.push(cmd.join(' ')); if (cmd.includes('uninstall')) throw new Error('not installed'); } });
   assert.deepEqual(ran, ['cloudflared service uninstall', 'cloudflared service install TOK'], 'a first install does not fail on the clean-up step');
+});
+
+test('tunnel set-up: a failed read of the routes stops before anything is overwritten', async () => {
+  const ingress = [{ hostname: 'hexfront.example.co.uk', service: 'http://127.0.0.1:8080' }, { service: 'http_status:404' }];
+  const cf = fakeCloudflare({ tunnels: [{ id: 'tunA', name: 'bidfinder' }], ingress, configReadFails: true });
+  await assert.rejects(setupTunnel({ ...quiet, fetchFn: cf.fetchFn, token: 't', domain: 'bids.example.co.uk', port: 3000 }), CloudflareError);
+  assert.ok(!cf.state.calls.some((c) => c.startsWith('PUT') && c.endsWith('/configurations')), 'no PUT that would replace the other routes');
+  assert.deepEqual(cf.state.ingress, ingress);
 });
