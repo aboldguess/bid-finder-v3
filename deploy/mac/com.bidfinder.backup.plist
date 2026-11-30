@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Nightly backup at 04:15 (deploy/pi/backup.sh, the same script as on the Pi).
+     If the Mac was asleep then, it runs when it wakes. install.sh fills in the
+     @...@ values and copies this to /Library/LaunchDaemons/. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.bidfinder.backup</string>
+  <key>UserName</key>
+  <string>@USER@</string>
+  <key>WorkingDirectory</key>
+  <string>@APP_DIR@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string>
+    <string>--env-file=/etc/bidfinder.env</string>
+    <string>deploy/mac/with-env.js</string>
+    <string>/bin/bash</string>
+    <string>deploy/pi/backup.sh</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@PATH@</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>4</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/backup.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/backup.log</string>
+</dict>
+</plist>

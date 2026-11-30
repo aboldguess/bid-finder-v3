@@ -8,25 +8,39 @@
 #   cd ~/bid-finder-v3 && sudo ./deploy/pi/install.sh --domain bids.example.co.uk
 #
 # Options
-#   --domain <name>     Your public address (asked for if not given)
-#   -p, --port <n>      Port on the Pi for the tunnel to reach (default: 3000, or the
-#                       next free one if 3000 is taken). Kept in /etc/bidfinder.env.
-#   --no-mail           Skip the email step
+#   --domain <name>        Your public address (asked for if not given)
+#   -p, --port <n>         Port on the Pi for the tunnel to reach (default: 3000, or the
+#                          next free one if 3000 is taken). Kept in /etc/bidfinder.env.
+#   --admin-email <email>  Lock https://<domain>/admin with Cloudflare Access so only this
+#                          address gets in (repeat, or separate with commas, for more people)
+#   --public               Reachable from the internet (the default): through the Cloudflare
+#                          Tunnel, or without a token on every interface for port forwarding
+#   --lan                  Only other devices on your home network (no tunnel)
+#   --localhost            Only this machine (no tunnel)
+#   --no-mail              Skip the email step
+#   --no-tunnel            Skip the Cloudflare step (run deploy/cloudflare/tunnel.js later)
 #
-# For email it asks for a Resend API key and a Cloudflare API token (or reads
-# RESEND_API_KEY and CLOUDFLARE_API_TOKEN). Neither is stored except the
-# Resend key, inside SMTP_URL in /etc/bidfinder.env.
+# It asks for a Resend API key and a Cloudflare API token (or reads
+# RESEND_API_KEY and CLOUDFLARE_API_TOKEN). The one Cloudflare token sets up the
+# email DNS records, the tunnel, its DNS record and the /admin lock. Neither is
+# stored except the Resend key, inside SMTP_URL in /etc/bidfinder.env.
 set -euo pipefail
 
-DOMAIN="" PORT_ARG="" MAIL=1
+DOMAIN="" PORT_ARG="" MAIL=1 TUNNEL=1 REACH=public ADMIN_EMAILS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --admin-email) ADMIN_EMAILS="${ADMIN_EMAILS:+$ADMIN_EMAILS,}${2:-}"; shift 2 ;;
+    --admin-email=*) ADMIN_EMAILS="${ADMIN_EMAILS:+$ADMIN_EMAILS,}${1#*=}"; shift ;;
+    --public) REACH=public; shift ;;
+    --lan) REACH=lan; TUNNEL=0; shift ;;
+    --localhost|--local) REACH=localhost; TUNNEL=0; shift ;;
+    --no-tunnel) TUNNEL=0; shift ;;
     --domain) DOMAIN="${2:-}"; shift 2 ;;
     --domain=*) DOMAIN="${1#*=}"; shift ;;
     --port|-port|-p) PORT_ARG="${2:-}"; shift 2 ;;
     --port=*|-port=*) PORT_ARG="${1#*=}"; shift ;;
     --no-mail) MAIL=0; shift ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 1 ;;
   esac
 done
@@ -60,6 +74,11 @@ port_busy() { ss -ltnH "sport = :$1" 2>/dev/null | grep -q .; }
 ours_running() { systemctl is-active --quiet bidfinder-web 2>/dev/null; }
 
 echo "==> Settings file $ENV_FILE"
+case "$REACH" in
+  public) [[ "$TUNNEL" == 1 ]] && HOST=127.0.0.1 || HOST=0.0.0.0 ;;
+  lan) HOST=0.0.0.0 ;;
+  localhost) HOST=127.0.0.1 ;;
+esac
 if [[ ! -f "$ENV_FILE" ]]; then
   [[ -n "$DOMAIN" ]] || read -rp "    Public address for Bid Finder (for example bids.example.co.uk): " DOMAIN
   DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN%%/*}"
@@ -74,7 +93,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   secret() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
   umask 077
   sed -e "s|@DOMAIN@|$DOMAIN|g" -e "s|@PORT@|$PORT|" -e "s|@SESSION_SECRET@|$(secret)|" \
-      -e "s|@SECRET_KEY@|$(secret)|" -e "s|@METRICS_TOKEN@|$(secret)|" \
+      -e "s|@SECRET_KEY@|$(secret)|" -e "s|@METRICS_TOKEN@|$(secret)|" -e "s|^HOST=.*|HOST=$HOST|" \
       "$APP_DIR/deploy/pi/bidfinder.env.example" > "$ENV_FILE"
   echo "    Created it with new secrets. Keep a copy somewhere safe (not with the backups):"
   echo "      sudo cat $ENV_FILE"
@@ -83,7 +102,7 @@ else
   DOMAIN="$(sed -n 's|^BASE_URL=https\?://||p' "$ENV_FILE" | tail -1)"
   if [[ -n "$PORT_ARG" ]]; then
     sed -i -E "s/^#? ?PORT=.*/PORT=$PORT_ARG/" "$ENV_FILE"
-    echo "    Port set to $PORT_ARG. Point the Cloudflare Tunnel at it."
+    echo "    Port set to $PORT_ARG."
   fi
 fi
 chown root:"$RUN_USER" "$ENV_FILE"
@@ -104,7 +123,7 @@ if [[ "$MAIL" == 1 ]] && ! grep -q '^SMTP_URL=' "$ENV_FILE"; then
   RESEND_API_KEY="${RESEND_API_KEY:-}" CLOUDFLARE_API_TOKEN="${CLOUDFLARE_API_TOKEN:-}"
   [[ -n "$RESEND_API_KEY" ]] || { read -rsp "    Resend API key: " RESEND_API_KEY; echo; }
   if [[ -n "$RESEND_API_KEY" ]]; then
-    [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { read -rsp "    Cloudflare API token (Enter to add the DNS records by hand): " CLOUDFLARE_API_TOKEN; echo; }
+    [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { read -rsp "    Cloudflare API token (README step 3; Enter to add the DNS records by hand): " CLOUDFLARE_API_TOKEN; echo; }
     RESEND_API_KEY="$RESEND_API_KEY" CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" \
       node "$APP_DIR/deploy/pi/setup-mail.js" --domain "$DOMAIN" --env "$ENV_FILE" \
       || echo "    Email setup did not finish. Fix the problem above, then run it again (see deploy/pi/README.md)."
@@ -127,12 +146,31 @@ printf '[Journal]\nSystemMaxUse=200M\n' > /etc/systemd/journald.conf.d/bidfinder
 systemctl restart systemd-journald
 
 echo "==> Checking Bid Finder answers"
-if "$APP_DIR/deploy/pi/healthcheck.sh" 20 | sed 's/^/    /'; then
-  echo
-  echo "Done. Next, in the Cloudflare dashboard (deploy/pi/README.md, step 4):"
-  echo "  point the tunnel's public hostname $DOMAIN at http://localhost:$PORT"
-  echo "Then create your administrator account here:"
-  echo "  $APP_DIR/deploy/pi/bidfinder create-user you@example.com --org \"Your Company\" --admin"
-  exit 0
+"$APP_DIR/deploy/pi/healthcheck.sh" 20 | sed 's/^/    /' || exit 1
+
+if [[ "$TUNNEL" == 1 ]]; then
+  echo "==> Cloudflare Zero Trust"
+  if ! command -v cloudflared >/dev/null; then
+    mkdir -p --mode=0755 /usr/share/keyrings
+    curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg -o /usr/share/keyrings/cloudflare-main.gpg
+    echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' > /etc/apt/sources.list.d/cloudflared.list
+    apt-get update -q && apt-get install -y -q cloudflared
+  fi
+  if [[ -z "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+    echo "    One Cloudflare API token sets up the tunnel, its DNS record and the /admin lock."
+    echo "    How to make one: deploy/pi/README.md, step 3. Press Enter to skip and do it later."
+    read -rsp "    Cloudflare API token: " CLOUDFLARE_API_TOKEN; echo
+  fi
+  if [[ -n "$CLOUDFLARE_API_TOKEN" ]]; then
+    set -- --domain "$DOMAIN" --port "$PORT" --install-service
+    [[ -n "$ADMIN_EMAILS" ]] && set -- "$@" --admin-email "$ADMIN_EMAILS"
+    CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" node "$APP_DIR/deploy/cloudflare/tunnel.js" "$@" \
+      || echo "    The Cloudflare step did not finish. Fix the problem above, then run it again (deploy/pi/README.md)."
+  else
+    echo "    Skipped. Run it later with: sudo CLOUDFLARE_API_TOKEN=... node deploy/cloudflare/tunnel.js --domain $DOMAIN --install-service"
+  fi
 fi
-exit 1
+
+echo
+echo "Done. Create your administrator account here:"
+echo "  $APP_DIR/deploy/pi/bidfinder create-user you@example.com --org \"Your Company\" --admin"

@@ -18,8 +18,29 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-      - name: Check the Pi install scripts parse
-        run: for f in deploy/pi/*.sh deploy/pi/bidfinder; do bash -n "$f"; done
+      - name: Check the Pi and Mac install scripts parse
+        run: for f in deploy/pi/*.sh deploy/pi/bidfinder deploy/mac/*.sh; do bash -n "$f"; done
+
+  mac:
+    # The Mac mini scripts on real macOS: its older bash, BSD tools and launchd files.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Scripts parse with macOS's own bash 3.2
+        run: for f in deploy/mac/*.sh deploy/pi/healthcheck.sh deploy/pi/backup.sh deploy/pi/bidfinder; do /bin/bash -n "$f"; done
+      - name: launchd files are valid once filled in
+        run: |
+          for f in deploy/mac/*.plist; do
+            sed -e "s|@USER@|$USER|g" -e "s|@APP_DIR@|$PWD|g" -e "s|@NODE@|/opt/homebrew/bin/node|g" -e "s|@PATH@|/usr/bin:/bin|g" -e "s|@LOG_DIR@|/tmp|g" "$f" > "$RUNNER_TEMP/x.plist"
+            plutil -lint "$RUNNER_TEMP/x.plist"
+            if grep -n '@[A-Z_]*@' "$RUNNER_TEMP/x.plist"; then echo "unfilled placeholder in $f"; exit 1; fi
+          done
+      - name: The health check reads the port with BSD sed
+        run: |
+          printf 'HOST=127.0.0.1\nPORT=3456\n' > "$RUNNER_TEMP/bidfinder.env"
+          out="$(BIDFINDER_ENV="$RUNNER_TEMP/bidfinder.env" deploy/pi/healthcheck.sh 1 || true)"
+          echo "$out"
+          grep -q 'port 3456' <<<"$out"
 
   acceptance:
     # A real browser walks a customer from the home page to paying and deleting their account.
