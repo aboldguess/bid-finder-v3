@@ -121,7 +121,7 @@ That generates the secrets, builds the image and starts Bid Finder behind Caddy,
 
 For a Raspberry Pi or other small Linux box without Docker, `./scripts/install-pi.sh [--port 3001]` installs Node.js and runs Bid Finder as a systemd service on your network.
 
-To run the hosted, paid service from a Pi at home behind a Cloudflare Tunnel (sign-up, billing, email through Resend, nightly offsite backups), use `sudo ./deploy/pi/install.sh --domain bids.example.co.uk` and follow [deploy/pi/README.md](deploy/pi/README.md).
+To run the hosted, paid service from a Pi at home behind a Cloudflare Tunnel (sign-up, billing, email through Resend, nightly offsite backups), use `sudo ./deploy/pi/install.sh --domain bids.example.co.uk` and follow [deploy/pi/README.md](deploy/pi/README.md). On a Mac mini, use `./deploy/mac/install.sh --domain bids.example.co.uk` and follow [deploy/mac/README.md](deploy/mac/README.md). Either installer creates the Cloudflare Tunnel, its DNS record and a Cloudflare Access lock on `/admin` from one API token ([deploy/cloudflare/tunnel.js](deploy/cloudflare/tunnel.js), which also works on its own, on Windows too).
 
 ## Documentation
 
