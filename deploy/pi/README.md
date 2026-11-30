@@ -1,5 +1,7 @@
 # Running hosted Bid Finder on a Raspberry Pi
 
+(On a Mac mini instead? See [deploy/mac/README.md](../mac/README.md). The steps are the same apart from the installer.)
+
 This puts the paid, hosted Bid Finder on a Raspberry Pi 5 at home, at your own web address, with HTTPS and without opening any ports on your router. It takes about an hour, most of it waiting for installs.
 
 What you end up with:
@@ -50,12 +52,12 @@ The simplest place to buy is **Cloudflare Registrar** (Domain Registration → R
 
 You can use the whole domain or a subdomain such as `bids.example.co.uk`.
 
-## 3. Get the keys for email (5 min)
+## 3. Get two keys (5 min)
 
-1. Sign up at [resend.com](https://resend.com) and create an **API key** with **Full access** ([API keys](https://resend.com/api-keys)). Full access lets the installer add your domain. Copy the key; it starts with `re_`.
-2. In Cloudflare, go to **My Profile → API Tokens → Create Token** and use the **Edit zone DNS** template. Under Zone Resources, pick your domain. Copy the token.
+1. **Email.** Sign up at [resend.com](https://resend.com) and create an **API key** with **Full access** ([API keys](https://resend.com/api-keys)). Full access lets the installer add your domain. Copy the key; it starts with `re_`.
+2. **Cloudflare.** In the Cloudflare dashboard, open **Zero Trust** once and pick a team name and the **Free** plan (this switches on the tunnel and Access). Then open [this pre-filled token page](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22access%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22access_acct%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=*&zoneId=all&name=Bid%20Finder%20setup). It already has DNS and Access ticked. Add one more line: **Account → Cloudflare Tunnel → Edit**. Under Zone Resources pick your domain, then create the token and copy it.
 
-The installer asks for both. The Cloudflare token is used once, to add the DNS records, and is not stored.
+The installer asks for both. With the Cloudflare token it adds the email DNS records, creates the tunnel, points your address at it, and locks `/admin` (step 7). The token is used during the install and is not stored.
 
 ## 4. Install Bid Finder (15 min)
 
@@ -63,7 +65,7 @@ The installer asks for both. The Cloudflare token is used once, to add the DNS r
 cd ~
 git clone https://github.com/aboldguess/bid-finder-v3.git
 cd bid-finder-v3
-sudo ./deploy/pi/install.sh --domain bids.example.co.uk
+sudo ./deploy/pi/install.sh --domain bids.example.co.uk --admin-email you@example.co.uk
 ```
 
 If the repository is private, GitHub asks you to sign in. Use your username and a [personal access token](https://github.com/settings/tokens?type=beta) with read access.
@@ -74,17 +76,24 @@ The installer:
 - creates `/etc/bidfinder.env` with your domain, hosted mode switched on, and new random secrets. **Keep a copy of this file in your password manager**, separate from the backups. `BIDFINDER_SECRET_KEY` unlocks stored portal logins. View it with `sudo cat /etc/bidfinder.env`;
 - picks the port: 3000, or the next free one if something else already uses 3000. To choose it yourself, add `--port 3005`. It prints the port at the end;
 - asks for the two email keys (typing doesn't show). It then adds your domain to Resend, puts the SPF, DKIM, bounce and DMARC records into Cloudflare, and asks Resend to verify them. Resend emails you when the domain is verified, usually within a few minutes. Press Enter at the prompt to skip, and run it later (see below);
-- installs and starts the web app, the worker and the backup timer, then checks that Bid Finder answers.
+- installs and starts the web app, the worker and the backup timer, then checks that Bid Finder answers;
+- installs `cloudflared`, creates a Cloudflare Tunnel called `bidfinder`, points your address at it, locks `/admin` to the `--admin-email` addresses, and makes the tunnel start at boot (step 5).
 
-The website listens on the Pi only (`HOST=127.0.0.1`). The tunnel reaches it from there.
+The website listens on the Pi only (`HOST=127.0.0.1`). The tunnel reaches it from there. To keep it off the internet, use `--lan` (your home network only) or `--localhost` (the Pi only) instead; both skip the tunnel.
 
-## 5. Connect the Cloudflare Tunnel (10 min)
+## 5. Check the Cloudflare Tunnel (2 min)
 
-1. In the Cloudflare dashboard, open **Zero Trust**. Pick a team name and the **Free** plan.
-2. Go to **Networks → Tunnels → Create a tunnel → Cloudflared**, and name it `bidfinder-pi`.
-3. Choose **Debian** and **arm64**, and run the commands it shows on the Pi. The last one (`sudo cloudflared service install eyJ...`) makes the tunnel start on boot.
-4. Add a **public hostname**: your (sub)domain, with service **HTTP** and URL `localhost:3000`. Use the port the installer printed.
-5. Open `https://bids.example.co.uk` on your phone, off Wi-Fi.
+The installer did this for you. Open `https://bids.example.co.uk` on your phone, off Wi-Fi. It can take a minute to answer the first time.
+
+To run the Cloudflare step again, for example after changing the port or adding an admin:
+
+```bash
+cd ~/bid-finder-v3
+sudo CLOUDFLARE_API_TOKEN=... node deploy/cloudflare/tunnel.js --domain bids.example.co.uk \
+     --admin-email you@example.co.uk --install-service
+```
+
+It only changes what differs. A tunnel called `bidfinder` that already serves other addresses (another app of yours) keeps them. If your address already points at another server, it stops and asks you to add `--replace-dns`.
 
 Behind the tunnel, each visitor's real address arrives in the `CF-Connecting-IP` header. `/etc/bidfinder.env` already tells Bid Finder to use it for rate limits and logs. It only trusts that header from cloudflared on the Pi itself, so nobody else can fake it.
 
@@ -96,13 +105,11 @@ Behind the tunnel, each visitor's real address arrives in the `CF-Connecting-IP`
 
 This prints a password. Sign in and change it under **Account**. Your organisation is free ("comped"). Customers who sign up get the 14-day trial.
 
-## 7. Lock `/admin` with Cloudflare Access (5 min)
+## 7. Check the `/admin` lock (2 min)
 
-1. Go to **Zero Trust → Access → Applications → Add an application → Self-hosted**.
-2. Name it `Bid Finder admin` and set the session duration to 1 month.
-3. Add a public hostname: your domain, with path `admin`.
-4. Add a policy named `Phil only`: action **Allow**, include **Emails** = your address. Leave the One-time PIN login on.
-5. Check that `https://bids.example.co.uk/admin` asks for a code in a private window, and that the home page doesn't.
+With `--admin-email`, the installer put Cloudflare Access in front of `https://bids.example.co.uk/admin`: only those addresses get in, after typing a code Cloudflare emails them, on top of the admin login. Check that `/admin` asks for a code in a private window, and that the home page doesn't.
+
+If you skipped it, run the command in step 5 with `--admin-email`. To let several people in, repeat it or separate addresses with commas. In the dashboard it shows under **Zero Trust → Access → Applications** as "Bid Finder admin".
 
 ## 8. Card payments (10 min)
 
