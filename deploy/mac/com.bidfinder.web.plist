@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Bid Finder web app. It insists on its port (strict-port): the tunnel points at one
+     fixed port, so it fails loudly rather than quietly moving to another. install.sh
+     picks a free port up front.
+     install.sh fills in the @...@ values and copies this to /Library/LaunchDaemons/,
+     so it starts at boot without anyone signing in, and restarts if it stops.
+     Settings live in /etc/bidfinder.env. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.bidfinder.web</string>
+  <key>UserName</key>
+  <string>@USER@</string>
+  <key>WorkingDirectory</key>
+  <string>@APP_DIR@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@NODE@</string>
+    <string>--env-file=/etc/bidfinder.env</string>
+    <string>src/cli.js</string>
+    <string>serve</string>
+    <string>--no-scheduler</string>
+    <string>--strict-port</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>@PATH@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>@LOG_DIR@/web.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_DIR@/web.log</string>
+</dict>
+</plist>

@@ -4,6 +4,7 @@
 # copies it offsite compressed. Pings BACKUP_PING_URL with the result.
 #
 # By hand: sudo systemctl start bidfinder-backup && journalctl -u bidfinder-backup -n 20
+# On a Mac mini, launchd runs it the same way (deploy/mac/README.md).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -21,7 +22,7 @@ size="$(du -h "$file" | cut -f1)"
 msg="$file ($size) checked"
 
 if [[ -n "${BACKUP_RCLONE_REMOTE:-}" ]]; then
-  gz="$(mktemp --suffix=.db.gz)"
+  gz="$(mktemp "${TMPDIR:-/tmp}/bidfinder-backup.XXXXXX")"
   trap 'rm -f "$gz"' EXIT
   gzip -c "$file" > "$gz"
   rclone copyto "$gz" "$BACKUP_RCLONE_REMOTE/$(basename "$file").gz" || fail "offsite copy to $BACKUP_RCLONE_REMOTE failed"
