@@ -6,11 +6,18 @@
   <a class="kpi" href="/feed"><span class="kpi-n"><%= summary.matches.toLocaleString('en-GB') %></span><span class="kpi-l">Open matches</span></a>
   <a class="kpi" href="/feed?sort=newest"><span class="kpi-n"><%= summary.new24h %></span><span class="kpi-l">New in 24 hours</span><span class="kpi-s"><%= summary.new7d %> this week</span></a>
   <a class="kpi <%= summary.closingSoonCount ? 'warn' : '' %>" href="/feed?sort=deadline"><span class="kpi-n"><%= summary.closingSoonCount %></span><span class="kpi-l">Closing within 7 days</span></a>
+  <a class="kpi plan" href="/coming-up"><span class="kpi-n"><%= summary.comingUp %></span><span class="kpi-l">Coming up that fit you</span><span class="kpi-s"><%= summary.comingUp90 %> expected within 90 days<%= summary.headStart.medianDays != null ? ` · ${summary.headStart.medianDays}-day typical head start` : '' %></span></a>
   <a class="kpi" href="/feed?view=starred"><span class="kpi-n"><%= summary.shortlisted %></span><span class="kpi-l">Shortlisted</span></a>
   <a class="kpi" href="/pipeline"><span class="kpi-n"><%= summary.pipelineValue ? fmt.value({ award_max: summary.pipelineValue, currency: 'GBP', type: 'tender' }) : '0' %></span><span class="kpi-l">Live pipeline value</span><span class="kpi-s"><%= (summary.stages.qualifying || 0) + (summary.stages.bidding || 0) + (summary.stages.submitted || 0) %> bids in progress</span></a>
 </section>
 <div class="columns">
   <section>
+    <% if (summary.justOpened.length) { %>
+      <div class="sectionhead"><h2>Now open: tenders you were watching</h2><a href="/feed?view=starred">Shortlist</a></div>
+      <ul class="list panel">
+        <% summary.justOpened.forEach(o => { %><li><a href="/o/<%= o.id %>"><%= o.title %></a><span class="early"><%= fmt.headStart(o) != null ? `${fmt.headStart(o)} days' warning` : 'Opened' %><%= o.closes_at ? ` · closes ${fmt.date(o.closes_at)}` : '' %></span></li><% }) %>
+      </ul>
+    <% } %>
     <div class="sectionhead"><h2>New best matches</h2><a href="/feed?sort=newest">See all</a></div>
     <div class="cards">
       <% summary.newest.forEach(o => { %><%- include('partials/card', { o, interactive: true }) %><% }) %>
@@ -24,6 +31,13 @@
         <li><a href="/o/<%= o.id %>"><%= o.title %></a><span class="deadline soon"><%= fmt.daysLeft(o.closes_at) %> · <%= fmt.date(o.closes_at) %></span></li>
       <% }) %>
       <% if (!summary.closingSoon.length) { %><li class="muted">Nothing closing in the next week.</li><% } %>
+    </ul>
+    <div class="sectionhead"><h2>Coming up next</h2><a href="/coming-up">Forward look</a></div>
+    <ul class="list panel">
+      <% summary.nextUp.forEach(o => { %>
+        <li><a href="/o/<%= o.id %>"><%= o.title %></a><span class="expected"><%= fmt.month(o.expected_at) %> · <%= fmt.until(o.expected_at) %></span></li>
+      <% }) %>
+      <% if (!summary.nextUp.length) { %><li class="muted">No announced tenders that fit you yet.</li><% } %>
     </ul>
     <div class="sectionhead"><h2>Saved searches</h2><a href="/searches">Manage</a></div>
     <ul class="list panel">

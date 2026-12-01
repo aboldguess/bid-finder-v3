@@ -1,4 +1,6 @@
 // Formatting helpers available to every view as `fmt`.
+import { headStartDays } from '../match/phase.js';
+
 const SYMBOLS = { GBP: '£', EUR: '€', USD: '$' };
 const tz = 'Europe/London';
 
@@ -27,6 +29,17 @@ export const fmt = {
     return d <= 0 ? 'today' : d === 1 ? '1 day left' : `${d} days left`;
   },
   soon: (iso, now = Date.now()) => Date.parse(iso) - now < 7 * 864e5,
+  month: (iso) => new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: tz }),
+  // "in 3 weeks", "next month", "overdue": how far off an expected date is.
+  until(iso, now = Date.now()) {
+    const d = Math.round((Date.parse(iso) - now) / 864e5);
+    if (d < -3) return 'overdue';
+    if (d <= 3) return 'any day now';
+    if (d < 14) return `in ${d} days`;
+    if (d < 60) return `in ${Math.round(d / 7)} weeks`;
+    return `in ${Math.round(d / 30.4)} months`;
+  },
+  headStart: (o) => headStartDays(o),
   band: (score) => (score >= 60 ? 'high' : score >= 30 ? 'mid' : 'low'),
   every(minutes) {
     if (minutes % 1440 === 0) return minutes === 1440 ? 'Daily' : `Every ${minutes / 1440} days`;

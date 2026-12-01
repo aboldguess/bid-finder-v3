@@ -11,6 +11,11 @@
       <option value="<%= v %>" <%= filters.view === v ? 'selected' : '' %>><%= label %></option>
     <% }) %>
   </select>
+  <select name="phase" aria-label="Stage">
+    <option value="">Open and coming up</option>
+    <option value="open" <%= filters.phase === 'open' ? 'selected' : '' %>>Open now</option>
+    <option value="planned" <%= filters.phase === 'planned' ? 'selected' : '' %>>Coming up</option>
+  </select>
   <select name="type" aria-label="Type">
     <option value="">All types</option>
     <option value="tender" <%= filters.type === 'tender' ? 'selected' : '' %>>Tenders only</option>
@@ -23,7 +28,7 @@
   <input name="cpv" value="<%= filters.cpv %>" placeholder="CPV, e.g. 713, 42" aria-label="CPV codes" title="CPV code or its leading digits. Separate several with commas.">
   <input name="min_value" value="<%= filters.min_value ?? '' %>" placeholder="Min value" inputmode="numeric" aria-label="Minimum value">
   <select name="sort" aria-label="Sort">
-    <% [['score', 'Best fit first'], ['deadline', 'Closing soonest'], ['newest', 'Newest first'], ['value', 'Highest value']].forEach(([v, label]) => { %>
+    <% [['score', 'Best fit first'], ['deadline', 'Closing soonest'], ['newest', 'Newest first'], ['value', 'Highest value'], ['expected', 'Expected soonest']].forEach(([v, label]) => { %>
       <option value="<%= v %>" <%= filters.sort === v ? 'selected' : '' %>><%= label %></option>
     <% }) %>
   </select>
