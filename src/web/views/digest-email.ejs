@@ -5,6 +5,9 @@
   <p style="color:#6b7280;margin:0 0 20px"><%= intro || (items.length + ' new since your last digest, best matches first.') %></p>
   <% items.forEach(o => { %>
     <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px;margin:0 0 12px">
+      <% const d = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }); %>
+      <% if (o.now_open) { %><div style="display:inline-block;font-size:11px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;background:#d7f5e6;color:#06603f;border-radius:4px;padding:2px 7px;margin:0 0 6px">Now open<% if (o.early_seen_at && o.opened_at) { %> · you heard <%= Math.max(0, Math.round((Date.parse(o.opened_at.replace(' ', 'T') + 'Z') - Date.parse(o.early_seen_at.replace(' ', 'T') + 'Z')) / 864e5)) %> days early<% } %></div>
+      <% } else if (o.phase === 'planned') { %><div style="display:inline-block;font-size:11px;font-weight:bold;letter-spacing:.05em;text-transform:uppercase;background:#efe7fb;color:#5b2ca0;border-radius:4px;padding:2px 7px;margin:0 0 6px">Coming up<% if (o.expected_at) { %> · expected <%= d(o.expected_at) %><% } %></div><% } %>
       <div style="font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em">Fit <%= o.match.score %> · <%= o.type %><% if (o.closes_at) { %> · closes <%= new Date(o.closes_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) %><% } %></div>
       <a href="<%= baseUrl %>/o/<%= o.id %>" style="font-size:16px;font-weight:bold;color:#1d4ed8;text-decoration:none"><%= o.title %></a>
       <div style="font-size:13px;color:#374151;margin-top:4px"><%= o.funder %><% if (o.award_text) { %> · <%= o.award_text %><% } else if (o.award_max) { %> · <%= (sym[o.currency] || '') + Number(o.award_max).toLocaleString('en-GB') %><% } %></div>
