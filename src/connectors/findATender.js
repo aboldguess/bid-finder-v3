@@ -31,16 +31,28 @@ export default {
   intervalMinutes: 180,
   minDelayMs: 11000,
   settings: [{ key: 'stages', label: 'Stages', placeholder: 'tender,planning', help: 'Comma-separated: tender, planning. Planning adds pipeline, market engagement and planned procurement notices, shown as "Coming up". Set to "tender" for open tenders only.' }],
+  // Each stage is paged on its own: asking for both at once is slow enough
+  // on Find a Tender's side to time out. If a later stage fails, what the
+  // earlier ones found is still kept (the checkpoint stays put, so the next
+  // run covers the gap).
   async fetch({ maxPages = 40, get = fetchText, days = 14, since, now = Date.now(), config = {} } = {}) {
-    const stages = /^[a-z,]+$/.test(config.stages || '') ? config.stages : 'tender,planning';
+    const stages = (/^[a-z,]+$/.test(config.stages || '') ? config.stages : 'tender,planning').split(',').filter(Boolean);
     const from = since ? Date.parse(since) - 3600e3 : now - days * 864e5;
-    let url = `${BASE}/api/1.0/ocdsReleasePackages?stages=${stages}&limit=100&updatedFrom=${stamp(from)}&updatedTo=${stamp(now)}`;
     const releases = [];
-    for (let page = 0; url && page < maxPages; page++) {
-      const data = parsePage(await get(url, { accept: 'application/json' }));
-      releases.push(...data.releases);
-      url = data.next;
+    const done = () => mapReleases(releases).filter((i) => !i.closes_at || Date.parse(i.closes_at) > now);
+    for (const stage of stages) {
+      let url = `${BASE}/api/1.0/ocdsReleasePackages?stages=${stage}&limit=100&updatedFrom=${stamp(from)}&updatedTo=${stamp(now)}`;
+      try {
+        for (let page = 0; url && page < maxPages; page++) {
+          const data = parsePage(await get(url, { accept: 'application/json' }));
+          releases.push(...data.releases);
+          url = data.next;
+        }
+      } catch (err) {
+        if (releases.length) err.partialItems = done();
+        throw err;
+      }
     }
-    return mapReleases(releases).filter((i) => !i.closes_at || Date.parse(i.closes_at) > now);
+    return done();
   },
 };

@@ -150,10 +150,19 @@ test('Find a Tender: follows the cursor, asks only for what changed since the la
     now, since: '2026-10-31T06:00:00.000Z',
     get: async (url) => { urls.push(url); return urls.length === 1 ? fixture('find-a-tender.json') : page2; },
   });
-  assert.equal(urls.length, 2);
-  assert.match(urls[0], /stages=tender,planning&limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
+  assert.equal(urls.length, 3);
+  assert.match(urls[0], /stages=tender&limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
   assert.match(urls[1], /cursor=abc123/);
+  assert.match(urls[2], /stages=planning&limit=100&updatedFrom=2026-10-31T05:00:00/, 'planning notices are asked for on their own');
   assert.equal(items.length, 1);
+
+  // If the planning stage fails, the open tenders already found are kept.
+  const err = await findATender.fetch({
+    now, since: '2026-10-31T06:00:00.000Z',
+    get: async (url) => { if (/stages=planning/.test(url)) throw new Error('Timed out'); return /cursor/.test(url) ? page2 : fixture('find-a-tender.json'); },
+  }).catch((e) => e);
+  assert.match(err.message, /Timed out/);
+  assert.equal(err.partialItems.length, 1);
 });
 
 test('Public Contracts Scotland: reads this month and last for each notice type', async () => {
