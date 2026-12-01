@@ -218,6 +218,37 @@ Priority support', 3);
   `
   ALTER TABLE saved_searches ADD COLUMN checked_at TEXT;
   `,
+  // 8: early warnings. A 'planned' opportunity is a pipeline, prior
+  // information, market engagement or forecast notice: the tender is coming
+  // but not open yet. early_seen_at is when it was first seen in that state
+  // and opened_at when it went live, so the head start is the gap between
+  // them. A planned notice that comes back under a new notice id (Contracts
+  // Finder's early engagement, then its tender) is linked to it both ways.
+  `
+  ALTER TABLE opportunities ADD COLUMN phase TEXT NOT NULL DEFAULT 'open';
+  ALTER TABLE opportunities ADD COLUMN expected_at TEXT;           -- when the tender is expected to be published
+  ALTER TABLE opportunities ADD COLUMN engagement_ends_at TEXT;    -- reply-by date for market engagement or sources sought
+  ALTER TABLE opportunities ADD COLUMN early_seen_at TEXT;
+  ALTER TABLE opportunities ADD COLUMN opened_at TEXT;
+  ALTER TABLE opportunities ADD COLUMN forerunner_id INTEGER REFERENCES opportunities(id) ON DELETE SET NULL;
+  ALTER TABLE opportunities ADD COLUMN superseded_by INTEGER REFERENCES opportunities(id) ON DELETE SET NULL;
+  CREATE INDEX idx_opps_phase ON opportunities(phase, expected_at);
+  CREATE INDEX idx_opps_opened ON opportunities(opened_at);
+
+  -- A watched (shortlisted or pipelined) planned notice that went live, told to its organisation once.
+  CREATE TABLE opening_notices (
+    org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+    opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (org_id, opportunity_id)
+  );
+  -- A saved search's "now open" alert, separate from its first alert about the planned notice.
+  CREATE TABLE alert_openings (
+    saved_search_id INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
+    opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+    PRIMARY KEY (saved_search_id, opportunity_id)
+  );
+  `,
 ];
 
 export function migrate(db) {

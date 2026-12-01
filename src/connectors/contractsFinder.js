@@ -28,9 +28,11 @@ export default {
   access: 'Official OCDS API',
   intervalMinutes: 180,
   minDelayMs: 1000,
-  async fetch({ maxPages = 40, get = fetchText, delayMs = 500, days = 14, since, now = Date.now() } = {}) {
+  settings: [{ key: 'stages', label: 'Stages', placeholder: 'planning,tender', help: 'Comma-separated: planning, tender. Planning adds early engagement and future opportunity notices, shown as "Coming up". Set to "tender" for open tenders only.' }],
+  async fetch({ maxPages = 40, get = fetchText, delayMs = 500, days = 14, since, now = Date.now(), config = {} } = {}) {
+    const stages = /^[a-z,]+$/.test(config.stages || '') ? config.stages : 'planning,tender';
     const from = new Date(since ? Date.parse(since) - 3600e3 : now - days * 864e5).toISOString().slice(0, 19);
-    let url = `${BASE}/Published/Notices/OCDS/Search?stages=tender&publishedFrom=${from}&limit=100`;
+    let url = `${BASE}/Published/Notices/OCDS/Search?stages=${stages}&publishedFrom=${from}&limit=100`;
     const all = new Map();
     for (let page = 0; url && page < maxPages; page++) {
       const { items, next } = parsePage(await get(url, { accept: 'application/json' }));

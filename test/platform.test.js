@@ -151,7 +151,7 @@ test('Find a Tender: follows the cursor, asks only for what changed since the la
     get: async (url) => { urls.push(url); return urls.length === 1 ? fixture('find-a-tender.json') : page2; },
   });
   assert.equal(urls.length, 2);
-  assert.match(urls[0], /stages=tender&limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
+  assert.match(urls[0], /stages=tender,planning&limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
   assert.match(urls[1], /cursor=abc123/);
   assert.equal(items.length, 1);
 });
@@ -482,7 +482,7 @@ test('saved searches: created from the UI, secrets stay write-only', async () =>
   const made = await agent.post('/searches').type('form').send({ _csrf: csrf, name: 'Rigs', q: 'rig', cpv: '71300000', frequency: 'daily', emails: 'a@example.com, nope', slack_webhook: 'https://hooks.slack.com/services/T/B/secretpart' });
   assert.equal(made.headers.location, '/searches/1');
   const row = db.prepare('SELECT * FROM saved_searches').get();
-  assert.deepEqual(JSON.parse(row.filters), { q: 'rig', type: '', source: '', cpv: '713', country: '', min_value: null, min_score: null });
+  assert.deepEqual(JSON.parse(row.filters), { q: 'rig', type: '', source: '', cpv: '713', country: '', min_value: null, min_score: null, phase: '' });
   assert.deepEqual([row.frequency, row.emails], ['daily', 'a@example.com']);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM alert_deliveries').get().n, 1, 'existing matches are the baseline');
   const edit = await agent.get('/searches/1/edit');

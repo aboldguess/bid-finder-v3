@@ -5,10 +5,11 @@ import { createHttp } from '../http/client.js';
 import { loadCredential } from '../secrets/vault.js';
 import { config } from '../config.js';
 import { log } from '../log.js';
+import { buyerKey, phaseOf, titleSimilarity } from '../match/phase.js';
 
 const TEXT = ['title', 'summary', 'url', 'funder', 'location', 'eligibility', 'status', 'award_text', 'cpv_codes', 'country', 'notice_type'];
-const NULLABLE = ['award_min', 'award_max', 'total_fund', 'opens_at', 'closes_at', 'published_at'];
-const FIELDS = [...TEXT, ...NULLABLE, 'currency', 'dedupe_key'];
+const NULLABLE = ['award_min', 'award_max', 'total_fund', 'opens_at', 'closes_at', 'published_at', 'expected_at', 'engagement_ends_at'];
+const FIELDS = [...TEXT, ...NULLABLE, 'currency', 'dedupe_key', 'phase'];
 
 export function ensureSources(db) {
   const insert = db.prepare(`
@@ -44,8 +45,57 @@ export function linkDuplicates(db) {
   `).run();
 }
 
+// A new open tender that matches an earlier planned notice from the same
+// buyer, under a different notice id, is the tender that notice promised.
+// The planned notice steps aside for it, the tender keeps the date it was
+// first seen, and each organisation's shortlist, notes and pipeline stage move
+// across. Both must come from sources with the same owner, so a private
+// tender never hides a public notice, nor a public one a private notice.
+export function linkForerunners(db, ids) {
+  if (!ids.length) return 0;
+  const owner = db.prepare('SELECT org_id FROM sources WHERE key = ?');
+  const planned = db.prepare(`
+    SELECT o.id, o.title, o.funder, o.source_key, o.early_seen_at FROM opportunities o
+    WHERE o.phase = 'planned' AND o.superseded_by IS NULL AND o.early_seen_at IS NOT NULL AND o.early_seen_at > datetime('now', '-2 years')
+  `).all();
+  if (!planned.length) return 0;
+  const byBuyer = new Map();
+  for (const p of planned) {
+    const key = buyerKey(p.funder);
+    if (key) byBuyer.set(key, [...(byBuyer.get(key) || []), p]);
+  }
+  const load = db.prepare('SELECT id, title, funder, source_key, phase, forerunner_id FROM opportunities WHERE id = ?');
+  const supersede = db.prepare('UPDATE opportunities SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL');
+  const inherit = db.prepare(`UPDATE opportunities SET forerunner_id = ?, early_seen_at = ?, opened_at = COALESCE(opened_at, datetime('now')) WHERE id = ?`);
+  const carry = db.prepare(`
+    INSERT INTO org_opportunity_state (org_id, opportunity_id, starred, hidden, note, stage, updated_at)
+    SELECT org_id, ?, starred, hidden, note, stage, updated_at FROM org_opportunity_state WHERE opportunity_id = ?
+    ON CONFLICT DO NOTHING
+  `);
+  const release = db.prepare('DELETE FROM org_opportunity_state WHERE opportunity_id = ?');
+  let linked = 0;
+  for (const id of ids) {
+    const o = load.get(id);
+    if (!o || o.phase !== 'open' || o.forerunner_id) continue;
+    const orgOf = owner.get(o.source_key)?.org_id ?? null;
+    const best = (byBuyer.get(buyerKey(o.funder)) || [])
+      .filter((p) => !p.taken && (owner.get(p.source_key)?.org_id ?? null) === orgOf)
+      .map((p) => ({ p, sim: titleSimilarity(p.title, o.title) }))
+      .filter((c) => c.sim >= 0.6)
+      .sort((a, b) => b.sim - a.sim)[0];
+    if (!best) continue;
+    best.p.taken = true;
+    supersede.run(o.id, best.p.id);
+    inherit.run(best.p.id, best.p.early_seen_at, o.id);
+    carry.run(o.id, best.p.id);
+    release.run(best.p.id);
+    linked++;
+  }
+  return linked;
+}
+
 export function saveOpportunities(db, connector, items) {
-  const exists = db.prepare('SELECT 1 FROM opportunities WHERE source_key = ? AND external_id = ?');
+  const existing = db.prepare('SELECT id, phase FROM opportunities WHERE source_key = ? AND external_id = ?');
   const upsert = db.prepare(`
     INSERT INTO opportunities (source_key, external_id, type, ${FIELDS.join(', ')})
     VALUES (@source_key, @external_id, @type, ${FIELDS.map((f) => `@${f}`).join(', ')})
@@ -53,18 +103,43 @@ export function saveOpportunities(db, connector, items) {
       ${FIELDS.map((f) => `${f} = excluded.${f}`).join(', ')},
       updated_at = datetime('now')
   `);
+  const sawEarly = db.prepare(`UPDATE opportunities SET early_seen_at = datetime('now') WHERE id = ?`);
+  const wentLive = db.prepare(`UPDATE opportunities SET opened_at = datetime('now') WHERE id = ?`);
   let added = 0;
+  const fresh = [];
   db.transaction(() => {
     for (const item of items) {
       const row = { source_key: connector.key, type: item.type === 'grant' || item.type === 'tender' ? item.type : connector.type, external_id: String(item.external_id).slice(0, 500) };
       for (const f of TEXT) row[f] = String(item[f] ?? '').slice(0, f === 'summary' ? 20000 : 2000);
       for (const f of NULLABLE) row[f] = item[f] ?? null;
       row.currency = item.currency || 'GBP';
+      row.phase = phaseOf(item);
+      if (row.phase === 'planned') {
+        // A planned notice has no deadline to bid yet. A reply-by date it does
+        // have (sources sought, market engagement) is kept as that instead.
+        if (item.engagement_ends_at === undefined) row.engagement_ends_at = row.closes_at;
+        row.closes_at = null;
+        if (item.expected_at === undefined) row.expected_at = row.opens_at;
+      }
+      const prev = existing.get(connector.key, row.external_id);
+      // A notice never goes back from open to planned (a late planning update for a live tender).
+      if (prev?.phase === 'open' && row.phase === 'planned') {
+        row.phase = 'open';
+        row.closes_at = item.closes_at ?? null;
+      }
       row.dedupe_key = dedupeKey(row);
-      if (!exists.get(connector.key, row.external_id)) added++;
       upsert.run(row);
+      if (!prev) {
+        added++;
+        const id = existing.get(connector.key, row.external_id).id;
+        if (row.phase === 'planned') sawEarly.run(id);
+        else fresh.push(id);
+      } else if (prev.phase === 'planned' && row.phase === 'open') {
+        wentLive.run(prev.id);
+      }
     }
     linkDuplicates(db);
+    linkForerunners(db, fresh);
   })();
   return added;
 }
@@ -157,8 +232,16 @@ export function prune(db, { now = Date.now(), retentionDays = config.retentionDa
     DELETE FROM opportunities WHERE closes_at IS NOT NULL AND closes_at < ?
       AND id NOT IN (SELECT opportunity_id FROM org_opportunity_state WHERE starred = 1 OR note != '' OR stage != '')
   `).run(cutoff).changes;
+  // Planned notices have no closing date: drop those whose tender never
+  // came, half a year after it was due (or after they were last updated).
+  const stale = new Date(now - 180 * 864e5).toISOString();
+  const staleStamp = stale.replace('T', ' ').slice(0, 19);
+  const removedPlanned = db.prepare(`
+    DELETE FROM opportunities WHERE phase = 'planned' AND (expected_at IS NULL OR expected_at < ?) AND updated_at < ?
+      AND id NOT IN (SELECT opportunity_id FROM org_opportunity_state WHERE starred = 1 OR note != '' OR stage != '')
+  `).run(stale, staleStamp).changes;
   db.prepare(`DELETE FROM source_runs WHERE started_at < datetime('now', '-60 days')`).run();
   db.prepare(`DELETE FROM alert_log WHERE created_at < datetime('now', '-180 days')`).run();
   db.prepare(`DELETE FROM audit_log WHERE at < datetime('now', '-365 days')`).run();
-  return removed;
+  return removed + removedPlanned;
 }

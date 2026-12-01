@@ -30,9 +30,9 @@ export default {
   access: 'Official OCDS API',
   intervalMinutes: 180,
   minDelayMs: 11000,
-  settings: [{ key: 'stages', label: 'Stages', placeholder: 'tender', help: 'Comma-separated: tender, planning. Planning adds pipeline and market-engagement notices.' }],
+  settings: [{ key: 'stages', label: 'Stages', placeholder: 'tender,planning', help: 'Comma-separated: tender, planning. Planning adds pipeline, market engagement and planned procurement notices, shown as "Coming up". Set to "tender" for open tenders only.' }],
   async fetch({ maxPages = 40, get = fetchText, days = 14, since, now = Date.now(), config = {} } = {}) {
-    const stages = /^[a-z,]+$/.test(config.stages || '') ? config.stages : 'tender';
+    const stages = /^[a-z,]+$/.test(config.stages || '') ? config.stages : 'tender,planning';
     const from = since ? Date.parse(since) - 3600e3 : now - days * 864e5;
     let url = `${BASE}/api/1.0/ocdsReleasePackages?stages=${stages}&limit=100&updatedFrom=${stamp(from)}&updatedTo=${stamp(now)}`;
     const releases = [];

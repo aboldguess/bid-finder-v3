@@ -28,8 +28,10 @@ export function normaliseFilters(input = {}, { sourceKeys } = {}) {
     country: /^[A-Za-z]{2}$/.test(input.country || '') ? input.country.toUpperCase() : '',
     min_value: num(input.min_value),
     min_score: num(input.min_score) == null ? null : Math.min(100, num(input.min_score)),
+    // '' is everything; 'open' only tenders open for bids; 'planned' only those coming up.
+    phase: ['open', 'planned'].includes(input.phase) ? input.phase : '',
     view: ['matches', 'all', 'starred', 'hidden', 'pipeline'].includes(input.view) ? input.view : 'matches',
-    sort: ['score', 'deadline', 'newest', 'value'].includes(input.sort) ? input.sort : 'score',
+    sort: ['score', 'deadline', 'newest', 'value', 'expected'].includes(input.sort) ? input.sort : 'score',
   };
 }
 
@@ -38,10 +40,12 @@ const SORTS = {
   deadline: (a, b) => (a.closes_at || '9999').localeCompare(b.closes_at || '9999') || b.match.score - a.match.score,
   newest: (a, b) => b.first_seen_at.localeCompare(a.first_seen_at) || b.match.score - a.match.score,
   value: (a, b) => (b.award_max ?? -1) - (a.award_max ?? -1) || b.match.score - a.match.score,
+  // Coming up: the soonest expected first, those with no date given last.
+  expected: (a, b) => (a.expected_at || '9999').localeCompare(b.expected_at || '9999') || b.match.score - a.match.score,
 };
 
 export function getFeed(db, orgId, {
-  q = '', type = '', source = '', view = 'matches', cpv = '', country = '', min_value = null, min_score = null,
+  q = '', type = '', source = '', view = 'matches', cpv = '', country = '', min_value = null, min_score = null, phase = '',
   sort = 'score', since = null, closingWithinDays = null, limit = 200, offset = 0, now = Date.now(), profile: draft = null,
 } = {}) {
   // `profile` scores against a draft that is not saved yet (the welcome page's preview).
@@ -59,7 +63,9 @@ export function getFeed(db, orgId, {
   }
   if (type) { where.push('o.type = ?'); params.push(type); }
   if (source) { where.push('o.source_key = ?'); params.push(source); }
-  if (since) { where.push('o.first_seen_at > ?'); params.push(since); }
+  // Since a time: what arrived, and what went from coming up to open (it is news again).
+  if (since) { where.push('(o.first_seen_at > ? OR o.opened_at > ?)'); params.push(since, since); }
+  if (phase) { where.push('o.phase = ?'); params.push(phase); }
   if (country) { where.push('o.country = ?'); params.push(country); }
   if (min_value != null) { where.push('o.award_max >= ?'); params.push(min_value); }
   if (closingWithinDays != null) { where.push('o.closes_at <= ?'); params.push(new Date(now + closingWithinDays * 864e5).toISOString()); }
@@ -69,7 +75,11 @@ export function getFeed(db, orgId, {
   else where.push('COALESCE(s.hidden, 0) = 0');
   // Copies of a notice on other portals are folded into the first one seen.
   // With `since`, the first-seen index is far more selective; the unary + stops SQLite choosing the duplicate index instead.
-  if (view === 'matches' || view === 'all') where.push(since ? '+o.duplicate_of IS NULL' : 'o.duplicate_of IS NULL');
+  if (view === 'matches' || view === 'all') {
+    where.push(since ? '+o.duplicate_of IS NULL' : 'o.duplicate_of IS NULL');
+    // Likewise a planned notice whose tender has since been published under its own id.
+    where.push('o.superseded_by IS NULL');
+  }
   // Never another organisation's private sources.
   where.push(VISIBLE);
   params.push(orgId);
@@ -92,7 +102,7 @@ export function getFeed(db, orgId, {
     const hits = new Set(db.prepare('SELECT rowid FROM opportunities_fts WHERE opportunities_fts MATCH ? AND rowid >= ?').all(fts, minId).map((r) => r.rowid));
     candidates = rows.filter((o) => hits.has(o.id));
   }
-  let scored = candidates.map((o) => ({ ...o, match: scoreOpportunity(o, profile, now) }));
+  let scored = candidates.map((o) => ({ ...o, now_open: Boolean(since && o.opened_at && o.opened_at > since && o.phase === 'open'), match: scoreOpportunity(o, profile, now) }));
   if (prefixes.length) scored = scored.filter((o) => cpvMatch(o.cpv_codes, prefixes));
   if (view === 'matches') scored = scored.filter((o) => !o.match.excluded && (o.match.score >= threshold || o.starred));
   scored.sort(SORTS[sort] || SORTS.score);
