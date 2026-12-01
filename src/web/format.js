@@ -40,6 +40,8 @@ export const fmt = {
     return `in ${Math.round(d / 30.4)} months`;
   },
   headStart: (o) => headStartDays(o),
+  // OCDS release tags read as words; other sources' notice types as they are.
+  noticeType: (t) => ({ planning: 'Planning notice', planningUpdate: 'Planning notice (updated)', tender: 'Tender notice', tenderUpdate: 'Tender notice (updated)', tenderAmendment: 'Tender notice (amended)' }[String(t).split(', ')[0]] || t),
   band: (score) => (score >= 60 ? 'high' : score >= 30 ? 'mid' : 'low'),
   every(minutes) {
     if (minutes % 1440 === 0) return minutes === 1440 ? 'Daily' : `Every ${minutes / 1440} days`;

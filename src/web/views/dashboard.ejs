@@ -6,7 +6,7 @@
   <a class="kpi" href="/feed"><span class="kpi-n"><%= summary.matches.toLocaleString('en-GB') %></span><span class="kpi-l">Open matches</span></a>
   <a class="kpi" href="/feed?sort=newest"><span class="kpi-n"><%= summary.new24h %></span><span class="kpi-l">New in 24 hours</span><span class="kpi-s"><%= summary.new7d %> this week</span></a>
   <a class="kpi <%= summary.closingSoonCount ? 'warn' : '' %>" href="/feed?sort=deadline"><span class="kpi-n"><%= summary.closingSoonCount %></span><span class="kpi-l">Closing within 7 days</span></a>
-  <a class="kpi plan" href="/coming-up"><span class="kpi-n"><%= summary.comingUp %></span><span class="kpi-l">Coming up that fit you</span><span class="kpi-s"><%= summary.comingUp90 %> expected within 90 days<%= summary.headStart.medianDays != null ? ` · ${summary.headStart.medianDays}-day typical head start` : '' %></span></a>
+  <a class="kpi kpi-plan" href="/coming-up"><span class="kpi-n"><%= summary.comingUp %></span><span class="kpi-l">Coming up that fit you</span><span class="kpi-s"><%= summary.comingUp90 %> within 90 days<%= summary.headStart.medianDays != null ? ` · ${summary.headStart.medianDays} days' warning` : '' %></span></a>
   <a class="kpi" href="/feed?view=starred"><span class="kpi-n"><%= summary.shortlisted %></span><span class="kpi-l">Shortlisted</span></a>
   <a class="kpi" href="/pipeline"><span class="kpi-n"><%= summary.pipelineValue ? fmt.value({ award_max: summary.pipelineValue, currency: 'GBP', type: 'tender' }) : '0' %></span><span class="kpi-l">Live pipeline value</span><span class="kpi-s"><%= (summary.stages.qualifying || 0) + (summary.stages.bidding || 0) + (summary.stages.submitted || 0) %> bids in progress</span></a>
 </section>

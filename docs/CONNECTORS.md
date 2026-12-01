@@ -132,6 +132,16 @@ Secrets are encrypted with AES-256-GCM using `BIDFINDER_SECRET_KEY` before they 
 
 Addresses that resolve to private or local networks are refused for sources you add, including after redirects, so a source cannot be pointed at something inside your own network.
 
+## Coming up: notices before the tender
+
+A connector marks an item as planned with `phase: 'planned'`, or it is recognised from its `notice_type`: OCDS `planning` releases (Find a Tender's UK1 pipeline, UK2 preliminary market engagement and UK3 planned procurement notices, and Contracts Finder's early engagement and future opportunity notices), SAM.gov presolicitations, sources sought and requests for information, Grants.gov forecasts and TED prior information notices (`pin-*`, except `pin-cfc-*`, which is itself the call for competition). A planned item may carry `expected_at` (when the tender notice is expected) and `engagement_ends_at` (the reply-by date). Its `closes_at`, which is only an estimate, is not used as a deadline; for sources sought and similar notices it becomes the reply-by date.
+
+Find a Tender and Contracts Finder ask for both stages by default (`planning,tender`). Set a source's Stages setting to `tender` in Admin to turn early warnings off for it.
+
+When the tender is published under the same notice id (Find a Tender's procurement identifier), the same entry moves from coming up to open. When it comes under a new id (Contracts Finder), a new open tender from the same buyer whose title shares at least three significant words and 60% of the shorter title with an earlier planned notice is taken to be that notice's tender: the planned notice steps aside, and each organisation's shortlist, notes and pipeline stage move to the tender. Both must come from sources with the same owner, so a private source never hides a public notice. Either way the tender keeps when it was first seen, which is the head start shown to users.
+
+A planned notice whose tender never arrives is removed 180 days after it was expected (or last updated, if it gave no date), unless someone shortlisted it, noted it or put it in their pipeline.
+
 ## One notice on several portals
 
 A Scottish tender often appears on Public Contracts Scotland, Find a Tender and TED. Notices with the same normalised title, buyer and closing day are treated as one: the first copy seen is shown, and its page lists the others under "Also published on".
@@ -159,7 +169,7 @@ export const myPortal = {
 };
 ```
 
-Each opportunity has `external_id`, `title`, `summary`, `url`, `funder` (the buyer), `location`, `country` (two letters), `cpv_codes`, `notice_type`, `award_min`, `award_max`, `currency`, `opens_at`, `closes_at`, `published_at` (ISO dates) and `eligibility`.
+Each opportunity has `external_id`, `title`, `summary`, `url`, `funder` (the buyer), `location`, `country` (two letters), `cpv_codes`, `notice_type`, `award_min`, `award_max`, `currency`, `opens_at`, `closes_at`, `published_at` (ISO dates) and `eligibility`. For a notice ahead of the tender, add `phase: 'planned'` and, where known, `expected_at` and `engagement_ends_at`.
 
 Add it to the list in `src/connectors/index.js`, and add a test that feeds a recorded response to it; see `test/platform.test.js` and `test/fixtures/`. If the portal publishes OCDS, `src/connectors/ocds.js` already does the mapping.
 

@@ -5,7 +5,7 @@
     <span class="score big <%= fmt.band(match.score) %>" title="Fit score, out of 100"><%= match.score %></span>
     <div>
       <h1><%= opp.title %></h1>
-      <p class="meta"><% if (opp.phase === 'planned') { %><span class="tag planned">Coming up</span><% } %><span class="tag <%= opp.type %>"><%= opp.type %></span><span><%= sourceNames[opp.source_key] || opp.source_key %></span><% if (opp.notice_type) { %><span><%= opp.notice_type %></span><% } %></p>
+      <p class="meta"><% if (opp.phase === 'planned') { %><span class="tag planned">Coming up</span><% } %><span class="tag <%= opp.type %>"><%= opp.type %></span><span><%= sourceNames[opp.source_key] || opp.source_key %></span><% if (opp.notice_type) { %><span><%= fmt.noticeType(opp.notice_type) %></span><% } %></p>
     </div>
   </header>
   <% if (opp.phase === 'planned' || opp.early_seen_at) {

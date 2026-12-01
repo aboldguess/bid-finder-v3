@@ -4,7 +4,7 @@
 </div>
 <p class="muted lede">Tenders that buyers have announced but not opened for bids yet: pipeline, prior information, market engagement and planned procurement notices, and US forecasts. Shortlist one and we will tell you the day its tender is published.</p>
 <section class="kpis">
-  <div class="kpi plan"><span class="kpi-n"><%= look.total.toLocaleString('en-GB') %></span><span class="kpi-l"><%= view === 'all' ? 'Coming up' : 'Coming up that fit you' %></span><span class="kpi-s"><%= look.months.slice(0, 3).reduce((n, m) => n + m.items.length, 0) %> expected in the next 3 months</span></div>
+  <div class="kpi kpi-plan"><span class="kpi-n"><%= look.total.toLocaleString('en-GB') %></span><span class="kpi-l"><%= view === 'all' ? 'Coming up' : 'Coming up that fit you' %></span><span class="kpi-s"><%= look.months.slice(0, 3).reduce((n, m) => n + m.items.length, 0) %> expected in the next 3 months</span></div>
   <div class="kpi"><span class="kpi-n"><%= look.value ? fmt.value({ award_max: look.value, currency: 'GBP', type: 'tender' }) : '–' %></span><span class="kpi-l">Estimated value ahead</span><span class="kpi-s">Where the buyer gave one, in pounds</span></div>
   <div class="kpi good"><span class="kpi-n"><%= headStart.medianDays != null ? headStart.medianDays + ' days' : '–' %></span><span class="kpi-l">Typical head start</span><span class="kpi-s"><%= headStart.count ? `Across ${headStart.count} tenders that opened this year` : 'Builds up as announced tenders open' %></span></div>
   <div class="kpi"><span class="kpi-n"><%= look.months[0].items.length + look.overdue.length %></span><span class="kpi-l">Due now</span><span class="kpi-s">Expected this month or overdue</span></div>
