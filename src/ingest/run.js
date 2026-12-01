@@ -95,7 +95,7 @@ export function linkForerunners(db, ids) {
 }
 
 export function saveOpportunities(db, connector, items) {
-  const existing = db.prepare('SELECT id, phase FROM opportunities WHERE source_key = ? AND external_id = ?');
+  const existing = db.prepare('SELECT id, phase, closes_at FROM opportunities WHERE source_key = ? AND external_id = ?');
   const upsert = db.prepare(`
     INSERT INTO opportunities (source_key, external_id, type, ${FIELDS.join(', ')})
     VALUES (@source_key, @external_id, @type, ${FIELDS.map((f) => `@${f}`).join(', ')})
@@ -125,7 +125,7 @@ export function saveOpportunities(db, connector, items) {
       // A notice never goes back from open to planned (a late planning update for a live tender).
       if (prev?.phase === 'open' && row.phase === 'planned') {
         row.phase = 'open';
-        row.closes_at = item.closes_at ?? null;
+        row.closes_at = item.closes_at ?? prev.closes_at;
       }
       row.dedupe_key = dedupeKey(row);
       upsert.run(row);

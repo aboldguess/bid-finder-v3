@@ -8,7 +8,7 @@ import request from 'supertest';
 import { openDb } from '../src/db/index.js';
 import { mapReleases } from '../src/connectors/findATender.js';
 import { parsePage as parseGrants } from '../src/connectors/grantsGov.js';
-import { prune, saveOpportunities } from '../src/ingest/run.js';
+import { ensureSources, prune, saveOpportunities } from '../src/ingest/run.js';
 import { forwardLook, getFeed, getSummary, headStart, setState } from '../src/match/feed.js';
 import { headStartDays, isPlannedNoticeType, phaseOf, titleSimilarity } from '../src/match/phase.js';
 import { baseline, runAlerts } from '../src/notify/alerts.js';
@@ -44,6 +44,7 @@ test('phase: each source\'s way of saying "coming up" is recognised, and nothing
   assert.equal(phaseOf({ notice_type: 'tender', phase: 'planned' }), 'planned', 'a connector\'s own say-so wins');
   assert.ok(titleSimilarity('Rolling stock depot test equipment: planned procurement', 'Rolling stock depot test equipment') >= 0.9);
   assert.ok(titleSimilarity('Rolling stock depot test equipment', 'Catering services for depots') < 0.6);
+  assert.equal(titleSimilarity('Test rig, undated', 'Test rig, open now'), 0, 'two shared words are not enough');
   assert.equal(headStartDays({ early_seen_at: '2026-01-01 00:00:00', opened_at: '2026-02-15 00:00:00' }), 45);
 });
 
@@ -71,6 +72,7 @@ test('Find a Tender: planning notices are "coming up", with the expected tender 
 test('Grants.gov: a forecast is coming up, with no deadline yet', () => {
   const { items } = parseGrants({ data: { hitCount: 1, oppHits: [{ id: 9, title: 'Forecast grant', agency: 'NASA', docType: 'forecast', openDate: '08/01/2024', closeDate: '10/01/2024' }] } });
   const db = openDb(':memory:');
+  ensureSources(db);
   saveOpportunities(db, { key: 'grants-gov', type: 'grant' }, items);
   const o = row(db, 'grants-gov', '9');
   assert.equal(o.phase, 'planned');
@@ -80,6 +82,7 @@ test('Grants.gov: a forecast is coming up, with no deadline yet', () => {
 
 test('ingest: a planned notice that goes live under the same id keeps when it was first seen', () => {
   const db = openDb(':memory:');
+  ensureSources(db);
   saveOpportunities(db, FTS, [planned({ external_id: 'ocid-1', title: 'Depot test rig', closes_at: future(5), expected_at: future(40) })]);
   let o = row(db, 'find-a-tender', 'ocid-1');
   assert.equal(o.phase, 'planned');
@@ -140,7 +143,7 @@ test('feed: open now, coming up, and the forward look by month', async () => {
   ]);
   const titles = (f) => getFeed(db, ann.orgId, f).items.map((o) => o.title).sort();
   assert.deepEqual(titles({ phase: 'open' }), ['Test rig, open now']);
-  assert.equal(titles({ phase: 'planned' }).length, 3);
+  assert.equal(titles({ phase: 'planned' }).length, 3, 'a short title that shares two words with a new tender is not taken to be it');
   assert.equal(getFeed(db, ann.orgId, { phase: 'planned', sort: 'expected' }).items[0].title, 'Test rig overdue');
 
   const look = forwardLook(db, ann.orgId);

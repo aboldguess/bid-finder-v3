@@ -24,14 +24,15 @@ const STOP = new Set(['the', 'and', 'for', 'of', 'to', 'in', 'a', 'an', 'on', 'a
   'market', 'engagement', 'early', 'prior', 'information', 'future', 'opportunity', 'pme', 'rfi', 'request']);
 const words = (s) => new Set(String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 1 && !STOP.has(w)));
 
-// How alike two notice titles are, 0 to 1: shared words over the shorter title's words.
+// How alike two notice titles are, 0 to 1: shared words over the shorter
+// title's words. Fewer than three shared words is never enough: "Test rig,
+// undated" and "Test rig, open now" are different jobs.
 export function titleSimilarity(a, b) {
   const x = words(a);
   const y = words(b);
-  if (x.size < 2 || y.size < 2) return 0;
   let shared = 0;
   for (const w of x) if (y.has(w)) shared++;
-  return shared / Math.min(x.size, y.size);
+  return shared < 3 ? 0 : shared / Math.min(x.size, y.size);
 }
 
 export const buyerKey = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, ' ')
