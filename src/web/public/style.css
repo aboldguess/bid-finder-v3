@@ -369,3 +369,7 @@ textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, mono
   .timeline li::before { top: 15px; bottom: -12px; left: 6px; right: auto; width: 3px; height: auto; }
 }
 .lede { max-width: 780px; margin: -2px 0 18px; }
+.forward-head form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.forward-head form input, .forward-head form select { width: auto; min-width: 0; flex: 0 1 auto; }
+.forward-head form input[type=search] { width: 200px; }
+@media (max-width: 760px) { .forward-head form input[type=search] { width: 100%; } }
