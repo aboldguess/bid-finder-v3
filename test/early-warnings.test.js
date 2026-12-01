@@ -97,10 +97,12 @@ test('ingest: a planned notice that goes live under the same id keeps when it wa
   assert.ok(o.opened_at);
   assert.equal(headStartDays(o), 40);
 
-  saveOpportunities(db, FTS, [planned({ external_id: 'ocid-1', title: 'Depot test rig' })]);
+  saveOpportunities(db, FTS, [planned({ external_id: 'ocid-1', title: 'Depot test rig (planning)', url: 'https://e.example/planning' })]);
   o = row(db, 'find-a-tender', 'ocid-1');
   assert.equal(o.phase, 'open', 'a late planning update never takes a live tender back to coming up');
   assert.ok(o.closes_at);
+  assert.equal(o.url, 'https://e.example/t', 'and it keeps linking to the tender, not the planning notice');
+  assert.equal(o.title, 'Depot test rig');
 });
 
 test('ingest: an early engagement notice is linked to the tender it becomes, and the team\'s notes move with it', async () => {
@@ -270,4 +272,29 @@ test('web and API: the Coming up page, badges, the opportunity timeline and the 
   const list = api.body.items || api.body.data || api.body.opportunities;
   assert.deepEqual(list.map((o) => o.phase), ['planned']);
   assert.ok(list[0].expected_at);
+});
+
+test('upgrading: notices already stored that announce a tender become coming up', async () => {
+  const Database = (await import('better-sqlite3')).default;
+  const { migrations } = await import('../src/db/migrations.js');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const db = new Database(':memory:');
+  db.exec(fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'db', 'schema.sql'), 'utf8'));
+  for (const m of migrations.slice(0, 7)) db.exec(m);
+  db.prepare(`INSERT INTO sources (key, name) VALUES ('grants-gov', 'G'), ('sam-gov', 'S'), ('find-a-tender', 'F')`).run();
+  const add = db.prepare(`INSERT INTO opportunities (source_key, external_id, type, title, url, notice_type, closes_at, opens_at) VALUES (?, ?, 'tender', ?, 'https://e.example', ?, '2027-03-01T00:00:00Z', '2027-01-01T00:00:00Z')`);
+  add.run('grants-gov', 'g1', 'A forecast', 'Forecast');
+  add.run('sam-gov', 's1', 'A sources sought', 'Sources Sought');
+  add.run('find-a-tender', 'f1', 'A tender', 'tender');
+  add.run('find-a-tender', 'f2', 'A planning notice', 'planning');
+  db.exec(migrations[7]);
+  const by = (id) => db.prepare('SELECT phase, closes_at, engagement_ends_at, expected_at, early_seen_at FROM opportunities WHERE external_id = ?').get(id);
+  assert.deepEqual({ ...by('g1'), early_seen_at: undefined }, { phase: 'planned', closes_at: null, engagement_ends_at: null, expected_at: null, early_seen_at: undefined });
+  assert.equal(by('s1').phase, 'planned');
+  assert.equal(by('s1').engagement_ends_at, '2027-03-01T00:00:00Z', 'the response date becomes the reply-by date');
+  assert.equal(by('f2').phase, 'planned');
+  assert.ok(by('f2').early_seen_at);
+  assert.equal(by('f1').phase, 'open');
+  assert.equal(by('f1').closes_at, '2027-03-01T00:00:00Z');
 });
