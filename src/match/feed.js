@@ -59,7 +59,8 @@ export function getFeed(db, orgId, {
   }
   if (type) { where.push('o.type = ?'); params.push(type); }
   if (source) { where.push('o.source_key = ?'); params.push(source); }
-  if (since) { where.push('o.first_seen_at > ?'); params.push(since); }
+  // New notices, and existing ones whose details changed (a new keyword or a later deadline can make one match).
+  if (since) { where.push('(o.first_seen_at > ? OR o.updated_at > ?)'); params.push(since, since); }
   if (country) { where.push('o.country = ?'); params.push(country); }
   if (min_value != null) { where.push('o.award_max >= ?'); params.push(min_value); }
   if (closingWithinDays != null) { where.push('o.closes_at <= ?'); params.push(new Date(now + closingWithinDays * 864e5).toISOString()); }

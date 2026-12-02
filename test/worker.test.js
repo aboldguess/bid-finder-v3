@@ -111,7 +111,7 @@ test('alerts: after a search\'s filters or the profile change, earlier unsent ma
   baseline(db, search());
   // Arrived well before the last check and did not match then.
   saveOpportunities(db, { key: 'find-a-tender', type: 'tender' }, [{ external_id: 'bridge1', title: 'Footbridge repairs', url: 'https://e.example', closes_at: '2099-01-01T00:00:00Z' }]);
-  db.prepare(`UPDATE opportunities SET first_seen_at = datetime('now', '-2 days')`).run();
+  db.prepare(`UPDATE opportunities SET first_seen_at = datetime('now', '-2 days'), updated_at = datetime('now', '-2 days')`).run();
   db.prepare(`UPDATE saved_searches SET checked_at = datetime('now', '-1 hour')`).run();
   const channels = { sendEmail: async () => {} };
   assert.deepEqual(await runAlerts(db, { channels }), []);
@@ -131,4 +131,24 @@ test('alerts: a very large batch of new notices does not overflow the full-text 
   add(150000, { prefix: 'flood' });
   const [result] = await runAlerts(db, { channels: { sendEmail: async () => {} } });
   assert.equal(result.count, 150000);
+});
+
+test('alerts: a notice whose details change so that it now matches is alerted, once', async () => {
+  const { db, search } = setup();
+  const save = (title) => saveOpportunities(db, { key: 'find-a-tender', type: 'tender' }, [{ external_id: 'n1', title, url: 'https://e.example', closes_at: '2099-01-01T00:00:00Z' }]);
+  save('Footbridge repairs');
+  baseline(db, search());
+  db.prepare(`UPDATE opportunities SET first_seen_at = datetime('now', '-2 days'), updated_at = datetime('now', '-2 days')`).run();
+  db.prepare(`UPDATE saved_searches SET checked_at = datetime('now', '-1 hour')`).run();
+  const channels = { sendEmail: async () => {} };
+
+  save('Footbridge repairs');
+  assert.equal(db.prepare('SELECT updated_at > datetime(\'now\', \'-1 day\') AS fresh FROM opportunities').get().fresh, 0, 'sent again unchanged, it does not count as updated');
+  assert.deepEqual(await runAlerts(db, { channels }), []);
+
+  save('Footbridge repairs and inspection rig');
+  const [result] = await runAlerts(db, { channels });
+  assert.equal(result?.count, 1, 'the notice now mentions a rig, so it goes out');
+  save('Footbridge repairs and inspection rig, deadline extended');
+  assert.deepEqual(await runAlerts(db, { channels }), [], 'and only once');
 });

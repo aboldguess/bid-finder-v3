@@ -221,6 +221,13 @@ export function stripeWebhook(db, stripe) {
       if (stripe?.configured && event.type.startsWith('customer.subscription.') && event.type !== 'customer.subscription.deleted' && event.data?.object?.id) {
         event = { ...event, data: { ...event.data, object: await stripe.getSubscription(event.data.object.id) } };
       }
+      // The same for a finished checkout: it can arrive after the subscription was
+      // already cancelled, and must not make that organisation active again.
+      const session = event.data?.object;
+      if (stripe?.configured && event.type === 'checkout.session.completed' && session?.mode === 'subscription' && session.subscription) {
+        const sub = await stripe.getSubscription(session.subscription);
+        event = { ...event, data: { ...event.data, object: { ...session, subscription_status: sub?.status } } };
+      }
       // Two checkouts completed for one organisation: keep the first subscription and cancel the other before it charges again.
       const extra = secondSubscription(db, event);
       if (extra && stripe?.configured) {

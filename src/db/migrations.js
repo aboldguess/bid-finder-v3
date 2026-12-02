@@ -218,6 +218,10 @@ Priority support', 3);
   `
   ALTER TABLE saved_searches ADD COLUMN checked_at TEXT;
   `,
+  // 8: alerts also look at notices whose details changed since the last check.
+  `
+  CREATE INDEX idx_opps_updated ON opportunities(updated_at);
+  `,
 ];
 
 export function migrate(db) {

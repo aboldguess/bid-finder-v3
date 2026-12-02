@@ -115,6 +115,10 @@ hosted('webhooks: paying activates the plan, a failed payment marks it past due,
   stripe.subs.sub_1 = { status: 'canceled' };
   await webhook({ id: 'evt_5', type: 'customer.subscription.updated', data: { object: { id: 'sub_1', customer: 'cus_1', status: 'active' } } });
   assert.equal(org().billing_status, 'lapsed', 'a stale update cannot bring a cancelled account back');
+
+  // The same for the checkout event itself, delivered late (a retry, say) after the cancellation.
+  await webhook({ ...completed, id: 'evt_6' });
+  assert.equal(org().billing_status, 'lapsed', 'a late checkout cannot bring a cancelled account back');
 });
 
 hosted('webhooks: a subscription Stripe has stopped collecting on (unpaid) becomes read-only', async () => {
