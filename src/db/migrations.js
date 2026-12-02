@@ -218,6 +218,53 @@ Priority support', 3);
   `
   ALTER TABLE saved_searches ADD COLUMN checked_at TEXT;
   `,
+  // 8: early warnings. A 'planned' opportunity is a pipeline, prior
+  // information, market engagement or forecast notice: the tender is coming
+  // but not open yet. early_seen_at is when it was first seen in that state
+  // and opened_at when it went live, so the head start is the gap between
+  // them. A planned notice that comes back under a new notice id (Contracts
+  // Finder's early engagement, then its tender) is linked to it both ways.
+  `
+  ALTER TABLE opportunities ADD COLUMN phase TEXT NOT NULL DEFAULT 'open';
+  ALTER TABLE opportunities ADD COLUMN expected_at TEXT;           -- when the tender is expected to be published
+  ALTER TABLE opportunities ADD COLUMN engagement_ends_at TEXT;    -- reply-by date for market engagement or sources sought
+  ALTER TABLE opportunities ADD COLUMN early_seen_at TEXT;
+  ALTER TABLE opportunities ADD COLUMN opened_at TEXT;
+  ALTER TABLE opportunities ADD COLUMN forerunner_id INTEGER REFERENCES opportunities(id) ON DELETE SET NULL;
+  ALTER TABLE opportunities ADD COLUMN superseded_by INTEGER REFERENCES opportunities(id) ON DELETE SET NULL;
+  -- Notices already stored that announce a tender (the same notice types
+  -- match/phase.js recognises) become planned now, as a fresh fetch would
+  -- make them. Their closing date was only an estimate: for a forecast it is
+  -- dropped, for the rest it is the reply-by date.
+  UPDATE opportunities SET phase = 'planned' WHERE
+    lower(notice_type) LIKE 'planning%' OR lower(notice_type) LIKE '%forecast%' OR lower(notice_type) LIKE '%presolicitation%'
+    OR lower(notice_type) LIKE '%pre-solicitation%' OR lower(notice_type) LIKE '%sources sought%' OR lower(notice_type) LIKE '%prior information%'
+    OR (lower(notice_type) LIKE 'pin-%' AND lower(notice_type) NOT LIKE 'pin-cfc%') OR lower(notice_type) LIKE '%pipeline%'
+    OR lower(notice_type) LIKE '%planned procurement%' OR lower(notice_type) LIKE '%market engagement%' OR lower(notice_type) LIKE '%early engagement%'
+    OR lower(notice_type) LIKE '%future opportunit%' OR lower(notice_type) LIKE '%request for information%';
+  UPDATE opportunities SET
+    engagement_ends_at = CASE WHEN lower(notice_type) LIKE '%forecast%' THEN NULL ELSE closes_at END,
+    expected_at = CASE WHEN lower(notice_type) LIKE '%forecast%' THEN NULL ELSE opens_at END,
+    closes_at = NULL, early_seen_at = first_seen_at, dedupe_key = NULL, duplicate_of = NULL
+  WHERE phase = 'planned';
+  UPDATE opportunities SET duplicate_of = NULL WHERE duplicate_of IN (SELECT id FROM opportunities WHERE phase = 'planned');
+  CREATE INDEX idx_opps_phase ON opportunities(phase, expected_at);
+  CREATE INDEX idx_opps_opened ON opportunities(opened_at);
+
+  -- A watched (shortlisted or pipelined) planned notice that went live, told to its organisation once.
+  CREATE TABLE opening_notices (
+    org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+    opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (org_id, opportunity_id)
+  );
+  -- A saved search's "now open" alert, separate from its first alert about the planned notice.
+  CREATE TABLE alert_openings (
+    saved_search_id INTEGER NOT NULL REFERENCES saved_searches(id) ON DELETE CASCADE,
+    opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+    PRIMARY KEY (saved_search_id, opportunity_id)
+  );
+  `,
 ];
 
 export function migrate(db) {

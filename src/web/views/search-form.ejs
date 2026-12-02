@@ -12,6 +12,9 @@
       <label>Search text <input name="q" value="<%= search.filters.q || '' %>" placeholder="Words that must appear"></label>
       <div class="row">
         <label>Type <select name="type"><option value="">Tenders and grants</option><option value="tender" <%= search.filters.type === 'tender' ? 'selected' : '' %>>Tenders</option><option value="grant" <%= search.filters.type === 'grant' ? 'selected' : '' %>>Grants</option></select></label>
+        <label>Stage <select name="phase"><option value="">Open now and coming up</option><option value="open" <%= search.filters.phase === 'open' ? 'selected' : '' %>>Open now only</option><option value="planned" <%= search.filters.phase === 'planned' ? 'selected' : '' %>>Coming up only (early warnings)</option></select></label>
+      </div>
+      <div class="row">
         <label>Source <select name="source"><option value="">All sources</option><% Object.entries(sourceNames).forEach(([k, name]) => { %><option value="<%= k %>" <%= search.filters.source === k ? 'selected' : '' %>><%= name %></option><% }) %></select></label>
       </div>
       <div class="row">

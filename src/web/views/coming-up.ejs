@@ -1,0 +1,44 @@
+<%- include('partials/head', { title: 'Coming up', wide: true }) %>
+<div class="pagehead"><h1>Coming up</h1>
+  <a class="button small ghost" href="/searches/new?phase=planned">Get early-warning alerts</a>
+</div>
+<p class="muted lede">Tenders that buyers have announced but not opened for bids yet: pipeline, prior information, market engagement and planned procurement notices, and US forecasts. Shortlist one and we will tell you the day its tender is published.</p>
+<section class="kpis">
+  <div class="kpi kpi-plan"><span class="kpi-n"><%= look.total.toLocaleString('en-GB') %></span><span class="kpi-l"><%= view === 'all' ? 'Coming up' : 'Coming up that fit you' %></span><span class="kpi-s"><%= look.months.slice(0, 3).reduce((n, m) => n + m.items.length, 0) %> expected in the next 3 months</span></div>
+  <div class="kpi"><span class="kpi-n"><%= look.value ? fmt.value({ award_max: look.value, currency: 'GBP', type: 'tender' }) : '–' %></span><span class="kpi-l">Estimated value ahead</span><span class="kpi-s">Where the buyer gave one, in pounds</span></div>
+  <div class="kpi good"><span class="kpi-n"><%= headStart.medianDays != null ? headStart.medianDays + ' days' : '–' %></span><span class="kpi-l">Typical head start</span><span class="kpi-s"><%= headStart.count ? `Across ${headStart.count} tenders that opened this year` : 'Builds up as announced tenders open' %></span></div>
+  <div class="kpi"><span class="kpi-n"><%= look.months[0].items.length + look.overdue.length %></span><span class="kpi-l">Due now</span><span class="kpi-s">Expected this month or overdue</span></div>
+</section>
+
+<section class="forward" aria-label="Tenders expected by month">
+  <div class="forward-head"><h2>The next 12 months</h2>
+    <form method="get" action="/coming-up" class="row">
+      <input type="search" name="q" value="<%= q %>" placeholder="Search" aria-label="Search">
+      <select name="view" aria-label="Which"><option value="matches">That fit you</option><option value="all" <%= view === 'all' ? 'selected' : '' %>>Everything coming up</option></select>
+      <select name="type" aria-label="Type"><option value="">Tenders and grants</option><option value="tender" <%= type === 'tender' ? 'selected' : '' %>>Tenders</option><option value="grant" <%= type === 'grant' ? 'selected' : '' %>>Grants</option></select>
+      <button class="button small">Apply</button>
+    </form>
+  </div>
+  <div class="months">
+    <% look.months.forEach(m => { %>
+      <a class="month" href="#m-<%= m.key %>" title="<%= m.items.length %> expected in <%= fmt.month(m.date) %>">
+        <span class="bar-wrap"><span class="bar <%= m.items.length ? '' : 'empty' %>" style="height: <%= Math.round(m.items.length / look.peak * 100) %>%"></span></span>
+        <span class="n"><%= m.items.length || '' %></span>
+        <span class="m"><%= fmt.month(m.date).replace(/ (\d{2})(\d{2})$/, " '$2") %></span>
+      </a>
+    <% }) %>
+  </div>
+</section>
+
+<div class="cards" data-csrf="<%= csrfToken %>">
+<% const group = (id, title, sub, items) => { if (!items.length) return; %>
+  <div class="monthgroup" id="<%= id %>"><h2><%= title %></h2><span class="muted"><%= items.length %> <%= items.length === 1 ? 'tender' : 'tenders' %><%= sub ? ' · ' + sub : '' %></span></div>
+  <% items.forEach(o => { %><%- include('partials/card', { o, interactive: true }) %><% }) %>
+<% } %>
+<% group('overdue', 'Overdue', 'expected already, so the tender could appear any day', look.overdue) %>
+<% look.months.forEach((m, i) => group('m-' + m.key, i === 0 ? 'This month' : fmt.month(m.date), '', m.items)) %>
+<% group('later', 'Later', 'more than a year away', look.later) %>
+<% group('undated', 'No date given yet', 'the buyer has not said when', look.undated) %>
+<% if (!look.total) { %><p class="empty">Nothing coming up that fits yet. Find a Tender and Contracts Finder publish planned notices every day, so check back soon, or look at <a href="/coming-up?view=all">everything coming up</a>.</p><% } %>
+</div>
+<%- include('partials/foot') %>

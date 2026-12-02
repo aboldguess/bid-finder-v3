@@ -5,15 +5,33 @@
     <span class="score big <%= fmt.band(match.score) %>" title="Fit score, out of 100"><%= match.score %></span>
     <div>
       <h1><%= opp.title %></h1>
-      <p class="meta"><span class="tag <%= opp.type %>"><%= opp.type %></span><span><%= sourceNames[opp.source_key] || opp.source_key %></span><% if (opp.notice_type) { %><span><%= opp.notice_type %></span><% } %></p>
+      <p class="meta"><% if (opp.phase === 'planned') { %><span class="tag planned">Coming up</span><% } %><span class="tag <%= opp.type %>"><%= opp.type %></span><span><%= sourceNames[opp.source_key] || opp.source_key %></span><% if (opp.notice_type) { %><span><%= fmt.noticeType(opp.notice_type) %></span><% } %></p>
     </div>
   </header>
+  <% if (opp.phase === 'planned' || opp.early_seen_at) {
+       const now = Date.now();
+       const at = (s) => (s ? Date.parse(/T/.test(s) ? s : s.replace(' ', 'T') + 'Z') : null);
+       const published = opp.phase === 'planned' ? null : (opp.opened_at || opp.published_at);
+       const steps = [
+         { label: 'Announced', when: opp.early_seen_at ? 'Seen ' + fmt.stamp(opp.early_seen_at).slice(0, -7) : 'Planned notice', state: 'done' },
+         opp.engagement_ends_at ? { label: 'Market engagement', when: 'Reply by ' + fmt.date(opp.engagement_ends_at), state: at(opp.engagement_ends_at) < now ? 'done' : 'now' } : null,
+         { label: 'Tender published', when: published ? fmt.date(/T/.test(published) ? published : published.replace(' ', 'T') + 'Z') : opp.expected_at ? 'Expected ' + fmt.date(opp.expected_at) : 'Date not given yet', state: published ? 'done' : (opp.engagement_ends_at && at(opp.engagement_ends_at) > now ? '' : 'now') },
+         { label: 'Bids close', when: opp.closes_at ? fmt.date(opp.closes_at) : 'Set when the tender opens', state: opp.closes_at ? 'now' : '' },
+       ].filter(Boolean); %>
+    <ol class="timeline" aria-label="Where this procurement is">
+      <% steps.forEach(st => { %><li class="<%= st.state %>"><strong><%= st.label %></strong><span><%= st.when %></span></li><% }) %>
+    </ol>
+  <% } %>
+  <% if (opp.phase !== 'planned' && fmt.headStart(opp) != null) { %><p class="headstart">⚑ You could see this <%= fmt.headStart(opp) %> days before the tender was published.<% if (forerunner) { %> <a href="/o/<%= forerunner.id %>" style="color: inherit">See the original notice</a><% } %></p><% } %>
+  <% if (successor) { %><p class="flash">This tender has now been published. <a href="/o/<%= successor.id %>">Go to the live tender</a></p><% } %>
   <div class="detail-grid">
     <div>
       <dl class="facts">
         <% if (opp.funder) { %><dt><%= opp.type === 'grant' ? 'Funder' : 'Buyer' %></dt><dd><%= opp.funder %></dd><% } %>
         <% if (opp.award_text || opp.award_max) { %><dt><%= opp.type === 'grant' ? 'Award' : 'Value' %></dt><dd><%= opp.award_text || [opp.award_min && fmt.money(opp.award_min, opp.currency), opp.award_max && fmt.money(opp.award_max, opp.currency)].filter(Boolean).join(' to ') %></dd><% } %>
         <% if (opp.total_fund) { %><dt>Total fund</dt><dd><%= fmt.money(opp.total_fund, opp.currency) %></dd><% } %>
+        <% if (opp.phase === 'planned') { %><dt>Tender expected</dt><dd class="expected"><%= opp.expected_at ? `${fmt.date(opp.expected_at)} · ${fmt.until(opp.expected_at)}` : 'Not given yet' %></dd><% } %>
+        <% if (opp.engagement_ends_at) { %><dt>Market engagement</dt><dd>Reply by <%= fmt.dateTime(opp.engagement_ends_at) %></dd><% } %>
         <% if (opp.closes_at) { %><dt>Closes</dt><dd class="deadline <%= fmt.soon(opp.closes_at) ? 'soon' : '' %>"><%= fmt.dateTime(opp.closes_at) %> · <%= fmt.daysLeft(opp.closes_at) %></dd><% } %>
         <% if (opp.opens_at) { %><dt>Opens</dt><dd><%= fmt.dateTime(opp.opens_at) %></dd><% } %>
         <% if (opp.published_at) { %><dt>Published</dt><dd><%= fmt.date(opp.published_at) %></dd><% } %>
@@ -36,6 +54,7 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
         <input type="hidden" name="back" value="/o/<%= opp.id %>">
         <h2>Your bid</h2>
+        <% if (opp.phase === 'planned') { %><p class="watchnote"><%= state.starred || state.stage ? 'Watching. We will email your team the day this tender is published.' : 'Shortlist this to be told the day the tender is published.' %></p><% } %>
         <label>Pipeline stage
           <select name="stage">
             <option value="">Not in the pipeline</option>
@@ -45,7 +64,7 @@
         <label>Team notes <textarea name="note" rows="5" placeholder="Partners, eligibility questions, bid or no-bid reasoning"><%= state.note || '' %></textarea></label>
         <div class="row">
           <button class="button small">Save</button>
-          <button class="button small ghost" name="starred" value="<%= state.starred ? 0 : 1 %>"><%= state.starred ? 'Remove from shortlist' : 'Add to shortlist' %></button>
+          <button class="button small ghost" name="starred" value="<%= state.starred ? 0 : 1 %>"><%= state.starred ? (opp.phase === 'planned' ? 'Stop watching' : 'Remove from shortlist') : (opp.phase === 'planned' ? 'Watch for the tender' : 'Add to shortlist') %></button>
         </div>
       </form>
     </aside>
