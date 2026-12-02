@@ -101,7 +101,10 @@ export function saveOpportunities(db, connector, items) {
     VALUES (@source_key, @external_id, @type, ${FIELDS.map((f) => `@${f}`).join(', ')})
     ON CONFLICT(source_key, external_id) DO UPDATE SET
       ${FIELDS.map((f) => `${f} = excluded.${f}`).join(', ')},
-      updated_at = datetime('now')
+      -- Only a real change counts as an update, so alerts can look at what changed
+      -- without re-scoring every notice each portal sends again unchanged.
+      updated_at = CASE WHEN ${FIELDS.map((f) => `opportunities.${f} IS NOT excluded.${f}`).join(' OR ')}
+        THEN datetime('now') ELSE opportunities.updated_at END
   `);
   const sawEarly = db.prepare(`UPDATE opportunities SET early_seen_at = datetime('now') WHERE id = ?`);
   const wentLive = db.prepare(`UPDATE opportunities SET opened_at = datetime('now') WHERE id = ?`);

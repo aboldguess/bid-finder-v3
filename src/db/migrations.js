@@ -218,7 +218,11 @@ Priority support', 3);
   `
   ALTER TABLE saved_searches ADD COLUMN checked_at TEXT;
   `,
-  // 8: early warnings. A 'planned' opportunity is a pipeline, prior
+  // 8: alerts also look at notices whose details changed since the last check.
+  `
+  CREATE INDEX idx_opps_updated ON opportunities(updated_at);
+  `,
+  // 9: early warnings. A 'planned' opportunity is a pipeline, prior
   // information, market engagement or forecast notice: the tender is coming
   // but not open yet. early_seen_at is when it was first seen in that state
   // and opened_at when it went live, so the head start is the gap between

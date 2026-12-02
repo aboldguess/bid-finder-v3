@@ -105,9 +105,11 @@ export function applyEvent(db, event) {
       if (secondSubscription(db, event)) {
         result = `org ${orgId} already subscribed, ignored ${o.subscription}`;
       } else if (org && (!org.stripe_customer_id || org.stripe_customer_id === o.customer)) {
-        db.prepare(`UPDATE orgs SET stripe_customer_id = ?, stripe_subscription_id = ?, plan_key = COALESCE(?, plan_key), billing_period = COALESCE(?, billing_period), billing_status = 'active' WHERE id = ?`)
-          .run(o.customer, o.subscription, o.metadata?.plan_key || null, o.metadata?.period || null, org.id);
-        result = `org ${org.id} active`;
+        // subscription_status is the subscription's state now (see stripeWebhook); a cancelled one stays lapsed.
+        const status = (o.subscription_status && statusFrom(o.subscription_status)) || 'active';
+        db.prepare(`UPDATE orgs SET stripe_customer_id = ?, stripe_subscription_id = ?, plan_key = COALESCE(?, plan_key), billing_period = COALESCE(?, billing_period), billing_status = ? WHERE id = ?`)
+          .run(o.customer, o.subscription, o.metadata?.plan_key || null, o.metadata?.period || null, status, org.id);
+        result = `org ${org.id} ${status}`;
       }
     } else if (event.type.startsWith('customer.subscription.')) {
       const org = db.prepare('SELECT id, stripe_subscription_id FROM orgs WHERE stripe_customer_id = ?').get(o.customer);
