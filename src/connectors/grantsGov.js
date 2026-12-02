@@ -21,6 +21,8 @@ export function parsePage(json) {
     country: 'US',
     currency: 'USD',
     notice_type: o.docType === 'forecast' ? 'Forecast' : 'Grant opportunity',
+    // A forecast is a grant the agency plans to post. Its closing date is an estimate, so it is "Coming up" with no deadline yet.
+    ...(o.docType === 'forecast' ? { phase: 'planned', expected_at: null, engagement_ends_at: null } : {}),
   })).filter((i) => i.external_id && i.title);
   return { items, total: Number(data.hitCount) || 0 };
 }
