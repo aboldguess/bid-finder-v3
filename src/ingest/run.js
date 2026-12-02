@@ -37,6 +37,10 @@ export function linkDuplicates(db) {
     UPDATE opportunities SET duplicate_of = (
       SELECT c.id FROM opportunities c
       WHERE c.dedupe_key = opportunities.dedupe_key AND c.id < opportunities.id AND c.source_key != opportunities.source_key
+        -- A planned notice that already stepped aside for its tender, and later
+        -- opened under its own id, is the copy: the tender that took it over
+        -- stays the one people see.
+        AND c.superseded_by IS NULL
         -- The original must be visible to everyone who can see the copy: a
         -- public notice is never folded into a private source's copy.
         AND (SELECT org_id FROM sources WHERE key = c.source_key) IS NULL

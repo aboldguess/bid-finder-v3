@@ -145,6 +145,19 @@ test('ingest: when the tender is a copy of one already on another portal, the wa
   assert.ok(getFeed(db, ann.orgId, { view: 'starred' }).items.some((o) => o.id === original.id));
 });
 
+test('ingest: a planned notice that a tender on another portal took over, then opens itself, does not hide that tender', async () => {
+  const { db, ann } = await setup();
+  const closes = future(30);
+  saveOpportunities(db, FTS, [planned({ external_id: 'fts-p', title: 'Depot wheel lathe test rig' })]);
+  saveOpportunities(db, CF, [tender({ external_id: 'cf-t', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  const cf = row(db, 'contracts-finder', 'cf-t');
+  assert.equal(row(db, 'find-a-tender', 'fts-p').superseded_by, cf.id);
+  saveOpportunities(db, FTS, [tender({ external_id: 'fts-p', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  assert.equal(row(db, 'contracts-finder', 'cf-t').duplicate_of, null);
+  const ids = getFeed(db, ann.orgId, { view: 'all' }).items.filter((o) => o.title === 'Depot wheel lathe test rig').map((o) => o.id);
+  assert.deepEqual(ids, [cf.id], 'one live tender, the one that took over');
+});
+
 test('isolation: a private tender never takes over a public planned notice', async () => {
   const { db, ann } = await setup();
   db.prepare(`INSERT INTO sources (key, name, kind, type, org_id) VALUES ('custom-acme', 'Acme portal', 'portal', 'tender', ?)`).run(ann.orgId);
