@@ -7,6 +7,7 @@
 // SAM.gov uses the official API when SAM_API_KEY is set, else public search.
 import { connectors } from '../src/connectors/index.js';
 import { createHttp } from '../src/http/client.js';
+import { phaseOf } from '../src/match/phase.js';
 
 const wanted = process.argv.slice(2);
 
@@ -26,7 +27,7 @@ function problems(items, { mayBeEmpty = false } = {}) {
     if (!o.external_id) out.push(`${where}: no external_id`);
     if (!String(o.title || '').trim()) out.push(`${where}: no title`);
     if (!/^https?:\/\//.test(o.url || '')) out.push(`${where}: bad url ${o.url}`);
-    for (const f of ['closes_at', 'opens_at', 'published_at']) if (!isoOk(o[f])) out.push(`${where}: bad ${f} ${o[f]}`);
+    for (const f of ['closes_at', 'opens_at', 'published_at', 'expected_at', 'engagement_ends_at']) if (!isoOk(o[f])) out.push(`${where}: bad ${f} ${o[f]}`);
     for (const f of ['award_min', 'award_max']) if (o[f] != null && !(Number.isFinite(o[f]) && o[f] >= 0)) out.push(`${where}: bad ${f} ${o[f]}`);
   });
   return [...new Set(out)].slice(0, 5);
@@ -46,7 +47,11 @@ for (const c of connectors) {
     const withDeadline = items.filter((o) => o.closes_at).length;
     const withValue = items.filter((o) => o.award_max != null).length;
     const withCpv = items.filter((o) => o.cpv_codes).length;
-    rows.push({ source: c.key, result: issues.length ? 'FAIL' : 'ok', found: items.length, deadline: withDeadline, value: withValue, cpv: withCpv, seconds: Math.round((Date.now() - started) / 1000) });
+    // Early warnings: how many are coming up (not open yet), and how many of those say when.
+    const coming = items.filter((o) => phaseOf(o) === 'planned');
+    const comingSample = coming.find((o) => o.expected_at) || coming[0];
+    if (comingSample) console.log(`\n${c.key} coming up: ${comingSample.title} | ${comingSample.notice_type} | expected ${comingSample.expected_at ?? '-'} | reply by ${comingSample.engagement_ends_at ?? '-'}`);
+    rows.push({ source: c.key, result: issues.length ? 'FAIL' : 'ok', found: items.length, coming: coming.length, dated: coming.filter((o) => o.expected_at).length, deadline: withDeadline, value: withValue, cpv: withCpv, seconds: Math.round((Date.now() - started) / 1000) });
     if (issues.length) { failed++; console.error(`\n${c.key}:\n  ${issues.join('\n  ')}`); }
     if (!issues.length && KNOWN_ISSUES[c.key]) console.log(`\n${c.key} works again: remove it from KNOWN_ISSUES and switch it back on by default.`);
     if (items[0]) console.log(`\n${c.key} sample: ${items[0].title} | ${items[0].funder} | closes ${items[0].closes_at} | ${items[0].award_max ?? '-'} ${items[0].currency || ''} | ${items[0].url}`);

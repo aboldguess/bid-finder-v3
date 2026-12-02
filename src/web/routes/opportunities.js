@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { config } from '../../config.js';
 import { isIngestRunning } from '../../ingest/run.js';
-import { STAGES, STAGE_LABELS, getFeed, getProfile, getSummary, normaliseFilters, setState } from '../../match/feed.js';
+import { STAGES, STAGE_LABELS, forwardLook, getFeed, getProfile, getSummary, headStart, normaliseFilters, setState } from '../../match/feed.js';
 import { cpvPrefix, splitList } from '../../match/score.js';
 import { presets } from '../../match/presets.js';
 import { emailConfigured } from '../../notify/channels.js';
@@ -35,6 +35,15 @@ export function opportunityRoutes(app, ctx) {
     res.render('feed', { ...feed, filters, profileEmpty, ingesting: isIngestRunning(), page, pages: Math.max(1, Math.ceil(feed.total / PAGE)), query: query.toString() });
   });
 
+  // Early warnings: tenders announced but not open yet, laid out by the month they are expected.
+  app.get('/coming-up', requireUser, (req, res) => {
+    const view = req.query.view === 'all' ? 'all' : 'matches';
+    const type = ['grant', 'tender'].includes(req.query.type) ? req.query.type : '';
+    const q = String(req.query.q || '').slice(0, 200).trim();
+    const look = forwardLook(db, req.org.id, { view, type, q });
+    res.render('coming-up', { look, view, type, q, headStart: headStart(db, req.org.id), wide: true });
+  });
+
   app.get('/pipeline', requireUser, (req, res) => {
     const { items } = getFeed(db, req.org.id, { view: 'pipeline', limit: 1000 });
     res.render('pipeline', { columns: STAGES.map((stage) => ({ stage, label: STAGE_LABELS[stage], items: items.filter((o) => o.stage === stage) })) });
@@ -47,7 +56,9 @@ export function opportunityRoutes(app, ctx) {
     const also = opp.dedupe_key
       ? db.prepare(`SELECT o.id, o.source_key, o.url FROM opportunities o WHERE o.dedupe_key = ? AND o.id != ? AND ${VISIBLE} ORDER BY o.id`).all(opp.dedupe_key, opp.id, req.org.id)
       : [];
-    res.render('opportunity', { opp: full, state: full, match: full.match, also, STAGES, STAGE_LABELS });
+    // The planned notice this tender grew from, or the tender this planned notice became.
+    const related = (id) => (id ? db.prepare(`SELECT o.id, o.title, o.url, o.source_key, o.notice_type FROM opportunities o WHERE o.id = ? AND ${VISIBLE}`).get(id, req.org.id) : null);
+    res.render('opportunity', { opp: full, state: full, match: full.match, also, forerunner: related(opp.forerunner_id), successor: related(opp.superseded_by), STAGES, STAGE_LABELS });
   });
 
   app.post('/o/:id/state', requireUser, (req, res) => {

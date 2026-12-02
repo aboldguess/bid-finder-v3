@@ -26,7 +26,8 @@ const mrkdwn = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 export function slackPayload({ title, items, link }) {
   const blocks = [{ type: 'header', text: { type: 'plain_text', text: title.slice(0, 150) } }];
   for (const o of items.slice(0, 10)) {
-    const facts = [`Fit ${o.match.score}`, o.funder, money(o), o.closes_at && `closes ${day(o.closes_at)}`].filter(Boolean).map(mrkdwn).join(' · ');
+    const stage = o.now_open ? 'Now open' : o.phase === 'planned' ? `Coming up${o.expected_at ? `, expected ${day(o.expected_at)}` : ''}` : '';
+    const facts = [stage, `Fit ${o.match.score}`, o.funder, money(o), o.closes_at && `closes ${day(o.closes_at)}`].filter(Boolean).map(mrkdwn).join(' · ');
     blocks.push({ type: 'section', text: { type: 'mrkdwn', text: `*<${config.baseUrl}/o/${o.id}|${mrkdwn(o.title).slice(0, 250)}>*\n${facts}`.slice(0, 2900) } });
   }
   if (items.length > 10) blocks.push({ type: 'context', elements: [{ type: 'mrkdwn', text: `And ${items.length - 10} more. <${link}|See them all>` }] });
@@ -51,7 +52,9 @@ export function webhookPayload({ title, search, items }) {
     count: items.length,
     opportunities: items.map((o) => ({
       id: o.id, title: o.title, buyer: o.funder, source: o.source_key, type: o.type, score: o.match.score, reasons: o.match.reasons,
-      value: o.award_max, currency: o.currency, closes_at: o.closes_at, cpv_codes: (o.cpv_codes || '').split(' ').filter(Boolean),
+      value: o.award_max, currency: o.currency, closes_at: o.closes_at,
+      // 'planned' is coming up (not open for bids yet); now_open marks one that has just gone from planned to open.
+      phase: o.phase || 'open', expected_at: o.expected_at || null, now_open: Boolean(o.now_open), cpv_codes: (o.cpv_codes || '').split(' ').filter(Boolean),
       url: o.url, app_url: `${config.baseUrl}/o/${o.id}`,
     })),
   };

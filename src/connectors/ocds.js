@@ -45,6 +45,26 @@ function tenderValue(t) {
   return { amount: null, currency: t.minValue?.currency };
 }
 
+// A planning release announces a procurement before its tender notice: a
+// UK pipeline (UK1), preliminary market engagement (UK2) or planned
+// procurement (UK3) notice, or Contracts Finder's early engagement and future
+// opportunity notices. Its tender period, if any, is only an estimate.
+export const isPlanningRelease = (r) =>
+  (r.tag || []).some((t) => /^planning/i.test(t)) || String(r.tender?.status || '').toLowerCase() === 'planned';
+
+const milestones = (r) => [...(r.planning?.milestones || []), ...(r.tender?.milestones || [])];
+const milestone = (r, pattern) => milestones(r).find((m) => pattern.test(`${m.type || ''} ${m.code || ''} ${m.title || ''}`) && m.dueDate)?.dueDate;
+
+// When the tender notice is expected, and the reply-by date for market
+// engagement, read from wherever each portal puts them.
+export function planningDates(r) {
+  const t = r.tender || {};
+  return {
+    expected_at: isoOrNull(t.communication?.futureNoticeDate || milestone(r, /procurement|tender|futureNotice/i) || t.tenderPeriod?.startDate || r.planning?.timeline?.tenderPublication),
+    engagement_ends_at: isoOrNull(milestone(r, /engagement|consultation/i) || t.enquiryPeriod?.endDate || t.expressionOfInterestDeadline),
+  };
+}
+
 export function mapRelease(r, { noticeUrl }) {
   const t = r.tender || {};
   const buyerParty = (r.parties || []).find((p) => (p.roles || []).includes('buyer') || (p.roles || []).includes('procuringEntity'));
@@ -55,8 +75,10 @@ export function mapRelease(r, { noticeUrl }) {
   const cpv = classifications(t);
   const value = tenderValue(t);
   const smeNote = t.suitability?.sme ? 'Suitable for SMEs' : '';
-  const closes = t.tenderPeriod?.endDate || t.enquiryPeriod?.endDate || t.expressionOfInterestDeadline;
+  const planned = isPlanningRelease(r);
+  const closes = planned ? null : t.tenderPeriod?.endDate || t.enquiryPeriod?.endDate || t.expressionOfInterestDeadline;
   return {
+    ...(planned ? { phase: 'planned', ...planningDates(r) } : { phase: 'open' }),
     external_id: r.ocid || r.id,
     title: clean(t.title || r.title),
     summary: clean(t.description || r.description),
@@ -69,7 +91,7 @@ export function mapRelease(r, { noticeUrl }) {
     award_max: value.amount,
     total_fund: null,
     award_text: '',
-    opens_at: isoOrNull(t.tenderPeriod?.startDate),
+    opens_at: planned ? null : isoOrNull(t.tenderPeriod?.startDate),
     closes_at: isoOrNull(closes),
     published_at: isoOrNull(r.date),
     cpv_codes: cpv.map((c) => c.code).join(' '),
