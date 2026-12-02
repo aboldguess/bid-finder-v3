@@ -229,12 +229,23 @@ test('webhooks say which matches are coming up and which have just opened', () =
 test('housekeeping: a planned notice whose tender never came is dropped half a year on, unless someone is watching it', async () => {
   const { db, ann } = await setup();
   saveOpportunities(db, FTS, [planned({ external_id: 's1', title: 'Stale', expected_at: future(-200) }), planned({ external_id: 's2', title: 'Watched', expected_at: future(-200) }), planned({ external_id: 's3', title: 'Soon', expected_at: future(20) })]);
-  db.prepare(`UPDATE opportunities SET updated_at = datetime('now', '-200 days')`).run();
+  db.prepare(`UPDATE opportunities SET updated_at = datetime('now', '-200 days'), last_seen_at = datetime('now', '-200 days')`).run();
   setState(db, ann.orgId, row(db, 'find-a-tender', 's2').id, { starred: 1 });
   prune(db);
   assert.equal(row(db, 'find-a-tender', 's1'), undefined);
   assert.ok(row(db, 'find-a-tender', 's2'));
   assert.ok(row(db, 'find-a-tender', 's3'));
+});
+
+test('housekeeping: a planned notice a portal still lists, unchanged, is kept', async () => {
+  const { db } = await setup();
+  const stale = planned({ external_id: 'k1', title: 'Still listed', expected_at: future(-200) });
+  saveOpportunities(db, FTS, [stale]);
+  db.prepare(`UPDATE opportunities SET updated_at = datetime('now', '-200 days'), last_seen_at = datetime('now', '-200 days')`).run();
+  saveOpportunities(db, FTS, [stale]);
+  assert.equal(db.prepare(`SELECT updated_at < datetime('now', '-100 days') AS old FROM opportunities WHERE external_id = 'k1'`).get().old, 1, 'unchanged, so not updated');
+  prune(db);
+  assert.ok(row(db, 'find-a-tender', 'k1'), 'listed today, so not dropped');
 });
 
 test('web and API: the Coming up page, badges, the opportunity timeline and the phase filter', async () => {

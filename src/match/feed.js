@@ -63,8 +63,8 @@ export function getFeed(db, orgId, {
   }
   if (type) { where.push('o.type = ?'); params.push(type); }
   if (source) { where.push('o.source_key = ?'); params.push(source); }
-  // Since a time: new notices, ones whose details changed (a new keyword or a
-  // later deadline can make one match), and ones that went from coming up to open.
+  // Since a time: what arrived, what changed (a new keyword or a later deadline can make it match),
+  // and what went from coming up to open (it is news again).
   if (since) { where.push('(o.first_seen_at > ? OR o.updated_at > ? OR o.opened_at > ?)'); params.push(since, since, since); }
   if (phase) { where.push('o.phase = ?'); params.push(phase); }
   if (country) { where.push('o.country = ?'); params.push(country); }

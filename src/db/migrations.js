@@ -269,6 +269,13 @@ Priority support', 3);
     PRIMARY KEY (saved_search_id, opportunity_id)
   );
   `,
+  // 10: when a portal last listed each notice. updated_at now only moves when
+  // a notice's details change, so housekeeping needs this to tell a planned
+  // notice that is still listed from one that has gone quiet.
+  `
+  ALTER TABLE opportunities ADD COLUMN last_seen_at TEXT;
+  UPDATE opportunities SET last_seen_at = updated_at;
+  `,
 ];
 
 export function migrate(db) {

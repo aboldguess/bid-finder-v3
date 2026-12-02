@@ -97,10 +97,11 @@ export function linkForerunners(db, ids) {
 export function saveOpportunities(db, connector, items) {
   const existing = db.prepare('SELECT id, phase FROM opportunities WHERE source_key = ? AND external_id = ?');
   const upsert = db.prepare(`
-    INSERT INTO opportunities (source_key, external_id, type, ${FIELDS.join(', ')})
-    VALUES (@source_key, @external_id, @type, ${FIELDS.map((f) => `@${f}`).join(', ')})
+    INSERT INTO opportunities (source_key, external_id, type, ${FIELDS.join(', ')}, last_seen_at)
+    VALUES (@source_key, @external_id, @type, ${FIELDS.map((f) => `@${f}`).join(', ')}, datetime('now'))
     ON CONFLICT(source_key, external_id) DO UPDATE SET
       ${FIELDS.map((f) => `${f} = excluded.${f}`).join(', ')},
+      last_seen_at = datetime('now'),
       -- Only a real change counts as an update, so alerts can look at what changed
       -- without re-scoring every notice each portal sends again unchanged.
       updated_at = CASE WHEN ${FIELDS.map((f) => `opportunities.${f} IS NOT excluded.${f}`).join(' OR ')}
@@ -234,11 +235,11 @@ export function prune(db, { now = Date.now(), retentionDays = config.retentionDa
       AND id NOT IN (SELECT opportunity_id FROM org_opportunity_state WHERE starred = 1 OR note != '' OR stage != '')
   `).run(cutoff).changes;
   // Planned notices have no closing date: drop those whose tender never
-  // came, half a year after it was due (or after they were last updated).
+  // came, half a year after it was due (or after a portal last listed them).
   const stale = new Date(now - 180 * 864e5).toISOString();
   const staleStamp = stale.replace('T', ' ').slice(0, 19);
   const removedPlanned = db.prepare(`
-    DELETE FROM opportunities WHERE phase = 'planned' AND (expected_at IS NULL OR expected_at < ?) AND updated_at < ?
+    DELETE FROM opportunities WHERE phase = 'planned' AND (expected_at IS NULL OR expected_at < ?) AND COALESCE(last_seen_at, updated_at) < ?
       AND id NOT IN (SELECT opportunity_id FROM org_opportunity_state WHERE starred = 1 OR note != '' OR stage != '')
   `).run(stale, staleStamp).changes;
   db.prepare(`DELETE FROM source_runs WHERE started_at < datetime('now', '-60 days')`).run();
