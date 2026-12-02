@@ -39,10 +39,16 @@ export const config = {
   secureCookies: bool(process.env.SECURE_COOKIES, baseUrl.startsWith('https://')),
   // Which proxies may set X-Forwarded-For. Docker Compose sets this to cover Caddy.
   trustProxy: process.env.TRUST_PROXY || 'loopback',
+  // A header holding the visitor's real address, set by the proxy in front,
+  // e.g. CF-Connecting-IP behind a Cloudflare Tunnel. Read only on requests
+  // from a trusted proxy (TRUST_PROXY), and used for rate limits and logs.
+  clientIpHeader: (process.env.CLIENT_IP_HEADER || '').toLowerCase(),
   // Hosted mode: one server shared by many customer organisations. Anyone can
   // sign up and start an organisation, and must accept the terms to do so.
   // Off by default, so a self-hosted install keeps its closed sign-up.
   hosted: bool(process.env.HOSTED),
+  // Shown in the hosted footer and legal pages as the address for questions.
+  supportEmail: process.env.SUPPORT_EMAIL || '',
   // Sign-up is open for the first account only, unless this is set (or HOSTED is). Others join by invite.
   allowRegistration: bool(process.env.ALLOW_REGISTRATION),
   // Sign-up forms sent sooner than this after they were shown are treated as bots.
@@ -59,6 +65,16 @@ export const config = {
   logFormat: process.env.LOG_FORMAT || (process.env.NODE_ENV === 'production' ? 'json' : 'text'),
   logLevel: process.env.LOG_LEVEL || 'info',
   metricsToken: process.env.METRICS_TOKEN || '',
+  // Card payments in hosted mode. Without a secret key the billing page says payments are not set up.
+  stripe: {
+    secretKey: process.env.STRIPE_SECRET_KEY || '',
+    webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+    // Let Stripe Tax work out and add VAT. Needs Stripe Tax set up in the Stripe dashboard.
+    tax: bool(process.env.STRIPE_TAX),
+    // Pages our forms redirect to (Checkout and the Customer Portal). The
+    // Content-Security-Policy must allow them or the browser blocks the redirect.
+    origins: ['https://checkout.stripe.com', 'https://billing.stripe.com'],
+  },
   smtp: {
     url: process.env.SMTP_URL || '',
     from: process.env.MAIL_FROM || 'Bid Finder <no-reply@localhost>',
