@@ -74,7 +74,14 @@ export function linkForerunners(db, ids) {
   const carry = db.prepare(`
     INSERT INTO org_opportunity_state (org_id, opportunity_id, starred, hidden, note, stage, updated_at)
     SELECT org_id, ?, starred, hidden, note, stage, updated_at FROM org_opportunity_state WHERE opportunity_id = ?
-    ON CONFLICT DO NOTHING
+    -- The tender may already have this team's state (an original from another
+    -- portal they looked at before): merge, so nothing from either is lost.
+    ON CONFLICT (org_id, opportunity_id) DO UPDATE SET
+      starred = max(starred, excluded.starred),
+      hidden = min(hidden, excluded.hidden),
+      note = CASE WHEN excluded.note = '' OR note = excluded.note THEN note WHEN note = '' THEN excluded.note ELSE note || char(10) || excluded.note END,
+      stage = CASE WHEN stage = '' THEN excluded.stage ELSE stage END,
+      updated_at = max(updated_at, excluded.updated_at)
   `);
   const release = db.prepare('DELETE FROM org_opportunity_state WHERE opportunity_id = ?');
   let linked = 0;

@@ -133,6 +133,9 @@ test('ingest: when the tender is a copy of one already on another portal, the wa
   saveOpportunities(db, CF, [planned({ external_id: 'ee-2', title: 'Early engagement: depot wheel lathe test rig' })]);
   const plan = row(db, 'contracts-finder', 'ee-2');
   setState(db, ann.orgId, plan.id, { starred: 1, note: 'Watching this' });
+  const before = row(db, 'find-a-tender', 'fts-1');
+  setState(db, ann.orgId, before.id, { starred: 1 });
+  setState(db, ann.orgId, before.id, { starred: 0 }); // looked at it once: a default row is left behind
   saveOpportunities(db, CF, [tender({ external_id: 'cf-1', title: 'Depot wheel lathe test rig', closes_at: closes })]);
   const original = row(db, 'find-a-tender', 'fts-1');
   const copy = row(db, 'contracts-finder', 'cf-1');
@@ -142,6 +145,7 @@ test('ingest: when the tender is a copy of one already on another portal, the wa
   assert.ok(original.opened_at);
   const state = db.prepare('SELECT * FROM org_opportunity_state WHERE org_id = ? AND opportunity_id = ?').get(ann.orgId, original.id);
   assert.equal(state?.note, 'Watching this');
+  assert.equal(state?.starred, 1, 'merged into the state the team already had on the original');
   assert.ok(getFeed(db, ann.orgId, { view: 'starred' }).items.some((o) => o.id === original.id));
 });
 
