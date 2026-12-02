@@ -37,6 +37,10 @@ export function linkDuplicates(db) {
     UPDATE opportunities SET duplicate_of = (
       SELECT c.id FROM opportunities c
       WHERE c.dedupe_key = opportunities.dedupe_key AND c.id < opportunities.id AND c.source_key != opportunities.source_key
+        -- A planned notice that already stepped aside for its tender, and later
+        -- opened under its own id, is the copy: the tender that took it over
+        -- stays the one people see.
+        AND c.superseded_by IS NULL
         -- The original must be visible to everyone who can see the copy: a
         -- public notice is never folded into a private source's copy.
         AND (SELECT org_id FROM sources WHERE key = c.source_key) IS NULL
@@ -64,7 +68,7 @@ export function linkForerunners(db, ids) {
     const key = buyerKey(p.funder);
     if (key) byBuyer.set(key, [...(byBuyer.get(key) || []), p]);
   }
-  const load = db.prepare('SELECT id, title, funder, source_key, phase, forerunner_id FROM opportunities WHERE id = ?');
+  const load = db.prepare('SELECT id, title, funder, source_key, phase, forerunner_id, duplicate_of FROM opportunities WHERE id = ?');
   const supersede = db.prepare('UPDATE opportunities SET superseded_by = ? WHERE id = ? AND superseded_by IS NULL');
   const inherit = db.prepare(`UPDATE opportunities SET forerunner_id = ?, early_seen_at = ?, opened_at = COALESCE(opened_at, datetime('now')) WHERE id = ?`);
   const carry = db.prepare(`
@@ -76,8 +80,12 @@ export function linkForerunners(db, ids) {
   let linked = 0;
   for (const id of ids) {
     const o = load.get(id);
-    if (!o || o.phase !== 'open' || o.forerunner_id) continue;
-    const orgOf = owner.get(o.source_key)?.org_id ?? null;
+    if (!o || o.phase !== 'open') continue;
+    // A tender that duplicates one already on another portal is hidden from
+    // feeds and alerts, so the watched state goes to the copy people see.
+    const target = o.duplicate_of ? load.get(o.duplicate_of) : o;
+    if (!target || target.phase !== 'open' || target.forerunner_id) continue;
+    const orgOf = owner.get(target.source_key)?.org_id ?? null;
     const best = (byBuyer.get(buyerKey(o.funder)) || [])
       .filter((p) => !p.taken && (owner.get(p.source_key)?.org_id ?? null) === orgOf)
       .map((p) => ({ p, sim: titleSimilarity(p.title, o.title) }))
@@ -85,9 +93,9 @@ export function linkForerunners(db, ids) {
       .sort((a, b) => b.sim - a.sim)[0];
     if (!best) continue;
     best.p.taken = true;
-    supersede.run(o.id, best.p.id);
-    inherit.run(best.p.id, best.p.early_seen_at, o.id);
-    carry.run(o.id, best.p.id);
+    supersede.run(target.id, best.p.id);
+    inherit.run(best.p.id, best.p.early_seen_at, target.id);
+    carry.run(target.id, best.p.id);
     release.run(best.p.id);
     linked++;
   }
