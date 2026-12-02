@@ -154,6 +154,7 @@ export async function runOpeningNotices(db, { now = Date.now(), channels = {} } 
     JOIN orgs g ON g.id = s.org_id
     WHERE (s.starred = 1 OR s.stage != '') AND s.hidden = 0 AND o.phase = 'open'
       AND o.opened_at IS NOT NULL AND o.opened_at > datetime(?, 'unixepoch', '-7 days') AND g.plan != 'suspended'
+      AND EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.org_id = g.id AND u.email_verified_at IS NOT NULL)
       AND ${VISIBLE.replace('?', 's.org_id')}
       AND NOT EXISTS (SELECT 1 FROM opening_notices n WHERE n.org_id = s.org_id AND n.opportunity_id = o.id)
   `).all(Math.floor(now / 1000));
