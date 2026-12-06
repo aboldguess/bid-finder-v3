@@ -29,15 +29,15 @@
     "express-session": "^1.19.0",
     "helmet": "^8.3.0",
     "node-cron": "^4.6.0",
-    "nodemailer": "^10.6.1",
-    "undici": "^8.13.1"
+    "nodemailer": "^10.6.3",
+    "undici": "^8.14.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.16.0",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "supertest": "^7.3.2",
-    "playwright": "1.63.0"
+    "playwright": "1.65.2"
   },
   "bin": {
     "bidfinder": "src/cli.js"
