@@ -119,8 +119,8 @@ export function createApp(db, { mail, stripe } = {}) {
     setHeaders: (res) => { if (res.req.query.v) res.set('Cache-Control', 'public, max-age=31536000, immutable'); },
   }));
   if (config.hosted) {
-    const guards = [trafficLimit({ perMinute: config.requestsPerMinute }), loadShedder()];
-    app.use((req, res, next) => (req.path === '/stripe/webhook' ? next() : guards[0](req, res, (err) => (err ? next(err) : guards[1](req, res, next)))));
+    const limit = trafficLimit({ perMinute: config.requestsPerMinute });
+    app.use((req, res, next) => (req.path === '/stripe/webhook' ? next() : limit(req, res, next)));
   }
   app.use('/api/v1', apiRouter(ctx));
   if (config.hosted) app.post('/stripe/webhook', express.raw({ type: '*/*', limit: '1mb' }), stripeWebhook(db, ctx.stripe));
@@ -135,6 +135,7 @@ export function createApp(db, { mail, stripe } = {}) {
     name: 'bf.sid',
     cookie: { httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: 30 * 864e5 },
   }));
+  if (config.hosted) app.use(loadShedder());
   app.use(csrf);
 
   // Load the signed-in user and their organisation for every request.

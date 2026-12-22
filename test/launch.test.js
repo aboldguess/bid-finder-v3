@@ -235,19 +235,21 @@ test('rate limits treat an IPv6 household as one visitor', () => {
 test('overload: strangers wait, customers carry on, and it recovers by itself', () => {
   let delay = 900;
   const shed = loadShedder({ readDelay: () => delay, sampleMs: 1e6 });
-  const visit = (cookie) => {
+  const visit = (session, path = '/') => {
     let status = 'served';
     const res = { set: () => res, status: (s) => { status = s; return res; }, type: () => res, send: () => res, json: () => res };
-    shed({ get: () => cookie, path: '/', is: () => false }, res, () => {});
+    shed({ session, get: () => 'bf.sid=s%3Aabc', path, is: () => false }, res, () => {});
     return status;
   };
-  assert.equal(visit(''), 'served');
+  assert.equal(visit({}), 'served');
   for (let i = 0; i < 3; i++) shed.sample();
-  assert.equal(visit(''), 503);
-  assert.equal(visit('a=1; bf.sid=s%3Aabc'), 'served');
+  assert.equal(visit({}), 503);
+  assert.equal(visit({ demo: true }), 503, 'a demo or form cookie is not a customer');
+  assert.equal(visit({ userId: 1 }), 'served');
+  assert.equal(visit({}, '/login'), 'served', 'customers can still sign in');
   delay = 5;
   for (let i = 0; i < 4; i++) shed.sample();
-  assert.equal(visit(''), 'served');
+  assert.equal(visit({}), 'served');
   shed.stop();
 });
 

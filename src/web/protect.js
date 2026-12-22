@@ -49,7 +49,9 @@ export function trafficLimit({ perMinute }) {
 }
 
 // Watches how far behind the process is running. When it stays badly behind,
-// visitors without a session get a short "busy" page; customers carry on.
+// visitors who are not signed in get a short "busy" page; customers carry on.
+// Goes after the session middleware: a cookie alone proves nothing, since the
+// demo and every form set one. The sign-in page stays open for customers.
 export function loadShedder({ maxDelayMs = 400, sampleMs = 1000, readDelay } = {}) {
   let bad = 0;
   if (!readDelay) {
@@ -65,7 +67,7 @@ export function loadShedder({ maxDelayMs = 400, sampleMs = 1000, readDelay } = {
   const timer = setInterval(sample, sampleMs);
   timer.unref();
   const middleware = (req, res, next) => {
-    if (bad < 3 || /(^|;\s*)bf\.sid=/.test(req.get('cookie') || '')) return next();
+    if (bad < 3 || req.session?.userId || req.path === '/login') return next();
     inc('bidfinder_requests_refused_total', { reason: 'busy' });
     refuse(req, res, 503, 10, 'Busier than usual', 'A lot of people are looking right now. Give it a few seconds and try again.');
   };
