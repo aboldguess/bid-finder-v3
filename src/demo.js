@@ -7,7 +7,7 @@ import { mergePresets } from './match/presets.js';
 
 export const DEMO_USER = Object.freeze({ id: 0, name: 'Guest', email: 'Demo account', is_platform_admin: 0, email_verified_at: '2020-01-01T00:00:00Z' });
 // The pages a demo visitor may open. Anything else asks them to start their own account.
-export const DEMO_PAGES = /^\/(dashboard|feed|coming-up|pipeline|searches|profile)$|^\/(o|searches)\/\d+$/;
+export const DEMO_PAGES = /^\/(dashboard|feed|coming-up|pipeline|searches|profile|renewals|market|market\/(search|following))$|^\/(o|searches|market\/(suppliers|buyers|contracts))\/\d+$/;
 const REFRESH_MS = 24 * 3600e3;
 
 export function demoOrg(db, { now = Date.now() } = {}) {

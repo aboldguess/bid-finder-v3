@@ -10,6 +10,7 @@ import { saveOpportunities, ensureSources } from '../src/ingest/run.js';
 import { createFinder, finderProfile, finderQuery, phrases } from '../src/match/finder.js';
 import { getFeed } from '../src/match/feed.js';
 import { scoreOpportunity } from '../src/match/score.js';
+import { DEMO_PAGES } from '../src/demo.js';
 import { createUser } from '../src/users.js';
 import { createVisits, refOf } from '../src/visits.js';
 import { createApp } from '../src/web/app.js';
@@ -175,6 +176,11 @@ hosted('demo account: anyone can look, nobody can change anything', async ({ db,
   assert.equal((await agent.get('/register')).status, 200);
   await agent.post('/logout').type('form').send({ _csrf: csrf });
   assert.match((await agent.get('/dashboard')).headers.location, /^\/login/);
+});
+
+test('demo pages: the award pages are open to look at, downloads and changes are not', () => {
+  for (const page of ['/renewals', '/market', '/market/search', '/market/following', '/market/suppliers/3', '/market/buyers/1', '/market/contracts/7']) assert.ok(DEMO_PAGES.test(page), page);
+  for (const page of ['/renewals.csv', '/market/follow', '/market/contracts/7/edit', '/account', '/admin']) assert.ok(!DEMO_PAGES.test(page), page);
 });
 
 hosted('feedback: stored, emailed, limited, and shown to the administrator only', async ({ db, mail, app }) => {
