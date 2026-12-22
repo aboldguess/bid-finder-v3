@@ -1,0 +1,12 @@
+<%- include('partials/head', { title: 'Following', wide: true }) %>
+<div class="pagehead"><h1>Following</h1><a class="button small ghost" href="/renewals?view=following">Their contracts ending</a></div>
+<%- include('partials/market-nav', { tab: 'following', q: '' }) %>
+<p class="muted lede">We email your team when a company you follow wins, a buyer you follow awards a contract, or a contract you follow is close to ending or comes back as a tender. One email a day at most, sent to your digest addresses.</p>
+<div class="columns even">
+  <% [['Companies', 'suppliers', f.suppliers], ['Buyers', 'buyers', f.buyers]].forEach(([title, slug, list]) => { %>
+  <section><div class="sectionhead"><h2><%= title %></h2></div><ul class="list panel"><% list.forEach(p => { %><li><a href="/market/<%= slug %>/<%= p.id %>"><%= fmt.company(p.name) %></a><%- include('partials/follow', { kind: p.kind, id: p.id, on: true, label: 'Stop following' }) %></li><% }) %><% if (!list.length) { %><li class="muted">None yet. Open one from <a href="/market">Who wins</a> and press Follow.</li><% } %></ul></section>
+  <% }) %>
+</div>
+<div class="sectionhead"><h2>Contracts</h2></div>
+<%- include('partials/contracts', { rows: f.awards, show: ['buyer', 'holder'] }) %>
+<%- include('partials/foot') %>

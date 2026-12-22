@@ -5,6 +5,7 @@ import { createHttp } from '../http/client.js';
 import { loadCredential } from '../secrets/vault.js';
 import { config } from '../config.js';
 import { log } from '../log.js';
+import { saveAwards } from '../awards/store.js';
 import { buyerKey, phaseOf, titleSimilarity } from '../match/phase.js';
 
 const TEXT = ['title', 'summary', 'url', 'funder', 'location', 'eligibility', 'status', 'award_text', 'cpv_codes', 'country', 'notice_type'];
@@ -165,12 +166,12 @@ function sourceRow(db, key) {
   return db.prepare('SELECT * FROM sources WHERE key = ?').get(key);
 }
 
-function context(db, connector, source, opts) {
+export function context(db, connector, source, opts) {
   const http = createHttp({ minDelayMs: connector.minDelayMs ?? 1000, respectRobots: Boolean(connector.respectRobots), robotsOffsiteError: connector.robotsOffsiteError, guard: Boolean(connector.guard) });
   let sourceConfig = {};
   try { sourceConfig = JSON.parse(source?.config || '{}'); } catch { /* treat as empty */ }
   return {
-    maxPages: config.maxPagesPerSource,
+    maxPages: Math.max(config.maxPagesPerSource, connector.maxPages || 0),
     get: http.get,
     request: http.request,
     since: source?.last_ok_at || null,
@@ -188,7 +189,9 @@ export async function runSource(db, connector, opts = {}) {
   const run = db.prepare('INSERT INTO source_runs (source_key) VALUES (?)').run(connector.key).lastInsertRowid;
   const finish = db.prepare('UPDATE source_runs SET status = ?, duration_ms = ?, found = ?, added = ?, error = ? WHERE id = ?');
   try {
-    const items = await connector.fetch(context(db, connector, source, opts));
+    // Award notices go straight to the award history as each page arrives.
+    const onReleases = connector.history && config.awardHistoryDays > 0 ? (releases) => saveAwards(db, connector.key, releases) : undefined;
+    const items = await connector.fetch(context(db, connector, source, { onReleases, ...opts }));
     const added = saveOpportunities(db, connector, items);
     db.prepare(`UPDATE sources SET last_run_at = datetime('now'), last_status = 'ok', last_error = NULL, last_found = ?, last_new = ?, last_ok_at = ? WHERE key = ?`)
       .run(items.length, added, new Date(started).toISOString(), connector.key);

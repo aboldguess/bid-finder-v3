@@ -276,6 +276,123 @@ Priority support', 3);
   ALTER TABLE opportunities ADD COLUMN last_seen_at TEXT;
   UPDATE opportunities SET last_seen_at = updated_at;
   `,
+  // 11: award data. Who won each public contract, for how much and until
+  // when, from award notices. Buyers and suppliers are stored once each as
+  // "parties". A cross-portal copy of an award points at the first one through
+  // duplicate_of. award_hints holds facts about a contract that arrive in a
+  // different notice from its award (its length, from the tender; an
+  // extension or early end), in whichever order the two are read.
+  `
+  CREATE TABLE parties (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('buyer', 'supplier')),
+    key TEXT NOT NULL,                    -- normalised name, so "ACME LIMITED" and "Acme Ltd" are one
+    name TEXT NOT NULL,
+    number TEXT,                          -- Companies House number, where a notice gives it
+    sme INTEGER,                          -- 1 small or medium-sized, 0 large, NULL not stated
+    UNIQUE (kind, key)
+  );
+  CREATE INDEX idx_parties_number ON parties(kind, number) WHERE number IS NOT NULL;
+  CREATE VIRTUAL TABLE parties_fts USING fts5(name, content='parties', content_rowid='id');
+  CREATE TRIGGER parties_ai AFTER INSERT ON parties BEGIN
+    INSERT INTO parties_fts(rowid, name) VALUES (new.id, new.name);
+  END;
+  CREATE TRIGGER parties_ad AFTER DELETE ON parties BEGIN
+    INSERT INTO parties_fts(parties_fts, rowid, name) VALUES ('delete', old.id, old.name);
+  END;
+  CREATE TRIGGER parties_au AFTER UPDATE OF name ON parties BEGIN
+    INSERT INTO parties_fts(parties_fts, rowid, name) VALUES ('delete', old.id, old.name);
+    INSERT INTO parties_fts(rowid, name) VALUES (new.id, new.name);
+  END;
+
+  CREATE TABLE awards (
+    id INTEGER PRIMARY KEY,
+    source_key TEXT NOT NULL REFERENCES sources(key),
+    external_id TEXT NOT NULL,
+    ocid TEXT NOT NULL,
+    ref TEXT NOT NULL DEFAULT '',         -- the award's id within its procurement
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL,
+    buyer_id INTEGER NOT NULL REFERENCES parties(id),
+    value REAL,
+    currency TEXT NOT NULL DEFAULT 'GBP',
+    category TEXT NOT NULL DEFAULT '',    -- goods, services or works
+    route TEXT NOT NULL DEFAULT '',       -- open, limited, calloff or direct
+    framework INTEGER NOT NULL DEFAULT 0, -- a place on a framework: its value is a ceiling, not money won
+    bids INTEGER,
+    cpv_codes TEXT NOT NULL DEFAULT '',
+    location TEXT NOT NULL DEFAULT '',
+    awarded_at TEXT NOT NULL,
+    starts_at TEXT,
+    ends_at TEXT,
+    max_ends_at TEXT,                     -- the latest it can run to if every extension is used
+    ends_estimated INTEGER NOT NULL DEFAULT 0,
+    recurring INTEGER NOT NULL DEFAULT 0, -- ongoing goods or services over six months: likely to be bought again
+    status TEXT NOT NULL DEFAULT 'active',
+    published_at TEXT NOT NULL,
+    suppliers INTEGER NOT NULL DEFAULT 1,
+    duplicate_of INTEGER REFERENCES awards(id) ON DELETE SET NULL,
+    first_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE (source_key, external_id)
+  );
+  CREATE INDEX idx_awards_buyer ON awards(buyer_id, awarded_at);
+  CREATE INDEX idx_awards_ends ON awards(ends_at) WHERE ends_at IS NOT NULL;
+  CREATE INDEX idx_awards_ocid ON awards(ocid);
+  -- Holds every column the market totals add up, so they need not read whole rows.
+  CREATE INDEX idx_awards_awarded ON awards(awarded_at, duplicate_of, buyer_id, value, currency, framework, suppliers, bids);
+  CREATE INDEX idx_awards_dup ON awards(duplicate_of) WHERE duplicate_of IS NOT NULL;
+  CREATE TABLE award_suppliers (
+    award_id INTEGER NOT NULL REFERENCES awards(id) ON DELETE CASCADE,
+    party_id INTEGER NOT NULL REFERENCES parties(id),
+    PRIMARY KEY (award_id, party_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX idx_award_suppliers_party ON award_suppliers(party_id);
+  -- Contentless: finds award ids by words or CPV digits without storing the text twice.
+  CREATE VIRTUAL TABLE awards_fts USING fts5(title, summary, cpv, content='', contentless_delete=1);
+
+  CREATE TABLE award_hints (
+    ocid TEXT NOT NULL,
+    ref TEXT NOT NULL DEFAULT '',         -- '' applies to every award of the procurement
+    days INTEGER,
+    ends_at TEXT,
+    max_ends_at TEXT,
+    status TEXT,
+    noted_at TEXT NOT NULL,               -- the notice's date: a later notice wins
+    PRIMARY KEY (ocid, ref)
+  ) WITHOUT ROWID;
+
+  -- How far back award history has been read, one row per source.
+  CREATE TABLE award_backfills (
+    source_key TEXT PRIMARY KEY REFERENCES sources(key) ON DELETE CASCADE,
+    next_day TEXT NOT NULL,               -- the day being read; it works backwards
+    until_day TEXT NOT NULL,
+    cursor TEXT,                          -- the next page within that day
+    notices INTEGER NOT NULL DEFAULT 0,
+    awards INTEGER NOT NULL DEFAULT 0,
+    failures INTEGER NOT NULL DEFAULT 0,  -- in a row
+    retry_at TEXT,
+    last_error TEXT,
+    skipped TEXT NOT NULL DEFAULT '',     -- days the portal would not serve
+    started_at TEXT NOT NULL DEFAULT (datetime('now')),
+    finished_at TEXT
+  );
+
+  -- Contracts, buyers and suppliers an organisation follows, and what it has been told.
+  CREATE TABLE market_follows (
+    org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('award', 'buyer', 'supplier')),
+    ref_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (org_id, kind, ref_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE market_notices (
+    org_id INTEGER NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    sent_at TEXT NOT NULL DEFAULT (datetime('now')),
+    PRIMARY KEY (org_id, key)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function migrate(db) {

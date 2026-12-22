@@ -22,6 +22,17 @@ export function openDb(file = config.dbFile) {
   return db;
 }
 
+// Bytes the database holds, and how much of that is award history.
+export function databaseSize(db) {
+  const page = db.pragma('page_size', { simple: true });
+  const total = db.pragma('page_count', { simple: true }) * page;
+  let awards = null;
+  try {
+    awards = db.prepare(`SELECT SUM(pgsize) AS n FROM dbstat WHERE aggregate = 1 AND (name LIKE '%award%' OR name LIKE '%parties%')`).get().n;
+  } catch { /* this SQLite build has no dbstat */ }
+  return { total, awards };
+}
+
 let shared;
 export function getDb() {
   shared ??= openDb();

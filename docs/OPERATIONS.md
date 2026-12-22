@@ -30,6 +30,12 @@ Stored portal logins can only be read with the `BIDFINDER_SECRET_KEY` that encry
 
 ## Housekeeping
 
+### How much space award history needs
+
+Measured in December 2026 on 41,000 real notices, one contract takes about 1.3 KB with its indexes. Three years come to roughly 300,000 contracts, so expect the database to settle at **about 400 MB**. The seven nightly backups are full copies: allow **3.5 GB** for `DATA_DIR` in all (about 6 GB with the Raspberry Pi installer, which keeps fourteen), or lower `BACKUPS_TO_KEEP`. The Admin page shows the current size.
+
+The first read of three years runs in the background and takes roughly half a day, because Find a Tender allows about one page every 11 seconds; Contracts Finder finishes within a couple of hours. The newest months arrive first. `AWARD_HISTORY_DAYS=365` cuts time and space to about a third, and `0` turns award data off. Contracts awarded more than six years ago and finished for a year are removed.
+
 The nightly job also removes opportunities that closed more than `RETENTION_DAYS` (180) ago, unless someone shortlisted them, wrote a note or put them in the pipeline. Run history is kept for 60 days, alert history for 180 and the audit trail for a year.
 
 ## Monitoring

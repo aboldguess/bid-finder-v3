@@ -1,0 +1,10 @@
+<%# Tabs and search for the market pages. Expects: tab, q %>
+<div class="marketbar">
+  <nav class="tabs" aria-label="Market">
+    <a href="/market" class="<%= tab === 'field' ? 'on' : '' %>">Your field</a>
+    <a href="/market?view=all" class="<%= tab === 'all' ? 'on' : '' %>">Everyone</a>
+    <a href="/market/following" class="<%= tab === 'following' ? 'on' : '' %>">Following</a>
+  </nav>
+  <form method="get" action="/market/search" role="search"><input type="search" name="q" value="<%= q || '' %>" placeholder="Find a company, buyer or contract" aria-label="Find a company, buyer or contract"><button class="button small">Search</button></form>
+</div>
+<% if (locals.filling) { %><p class="notice">Reading back through past award notices: <%= filling.map(b => `${b.name.replace(' (GOV.UK)', '')} back to ${fmt.month(b.next_day)}`).join(', ') %>. Figures grow as older years arrive.</p><% } %>

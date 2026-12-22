@@ -1,0 +1,66 @@
+<% const buyer = party.kind === 'buyer'; const name = fmt.company(party.name); %>
+<%- include('partials/head', { title: name, wide: true }) %>
+<%- include('partials/market-nav', { tab: '', q: '' }) %>
+<header class="pagehead"><div>
+  <p class="eyebrow"><%= buyer ? 'Buyer' : 'Supplier' %></p>
+  <h1><%= name %></h1>
+  <p class="meta"><% if (!buyer && party.sme != null) { %><span class="tag <%= party.sme ? 'grant' : 'tender' %>"><%= party.sme ? 'Small or medium-sized' : 'Large' %></span><% } %><% if (party.number) { %><a href="https://find-and-update.company-information.service.gov.uk/company/<%= party.number %>" rel="noopener noreferrer" target="_blank">Companies House <%= party.number %></a><% } %></p>
+</div>
+<%- include('partials/follow', { kind: party.kind, id: party.id, on: following, label: buyer ? 'Email me when this buyer awards a contract' : 'Email me when this company wins a contract' }) %>
+</header>
+<section class="kpis">
+  <div class="kpi"><span class="kpi-n"><%= fmt.pounds(o.value) %></span><span class="kpi-l"><%= buyer ? 'Awarded' : 'Won' %></span><span class="kpi-s"><%= o.first ? 'Since ' + fmt.month(o.first) : '' %></span></div>
+  <div class="kpi"><span class="kpi-n"><%= o.awards.toLocaleString('en-GB') %></span><span class="kpi-l"><%= o.awards === 1 ? 'Contract' : 'Contracts' %></span><span class="kpi-s"><%= buyer ? '' : `From ${o.buyers} ${o.buyers === 1 ? 'buyer' : 'buyers'}` %><%= !buyer && o.frameworks ? `, ${o.frameworks} framework ${o.frameworks === 1 ? 'place' : 'places'}` : '' %></span></div>
+  <div class="kpi kpi-plan"><span class="kpi-n"><%= ending %></span><span class="kpi-l">Ending within 12 months</span><span class="kpi-s"><%= buyer ? 'Likely to be bought again' : 'Business they must win again' %></span></div>
+  <% if (buyer) { %>
+    <div class="kpi good"><span class="kpi-n"><%= fmt.percent(o.smeShare) %></span><span class="kpi-l">Won by smaller firms</span><span class="kpi-s">Of winners whose size is stated</span></div>
+    <div class="kpi"><span class="kpi-n"><%= fmt.percent(o.directShare) %></span><span class="kpi-l">Awarded with no competition</span><span class="kpi-s">Of contracts that say how</span></div>
+  <% } %>
+  <% if (o.bids_known >= 3) { %><div class="kpi"><span class="kpi-n"><%= o.bids.toFixed(1) %></span><span class="kpi-l">Average bids</span><span class="kpi-s"><%= buyer ? 'Per contract, where published' : 'On contracts they won' %></span></div><% } %>
+</section>
+<% if (live.length) { %>
+  <div class="sectionhead"><h2>Open or coming up from this buyer</h2></div>
+  <ul class="list panel"><% live.forEach(t => { %><li><a href="/o/<%= t.id %>"><%= t.title %></a><span class="<%= t.phase === 'planned' ? 'expected' : 'deadline' %>"><%= t.phase === 'planned' ? 'Coming up' : t.closes_at ? 'Closes ' + fmt.date(t.closes_at) : 'Open' %></span></li><% }) %></ul>
+<% } %>
+<% if (o.running.length) {
+  const now = Date.now(); // The biggest jobs, soonest to end first: a large buyer has hundreds of small orders.
+  const top = o.running.length > 14 ? o.running.slice().sort((a, b) => (b.recurring - a.recurring) || (b.framework ? 0 : b.value || 0) - (a.framework ? 0 : a.value || 0)).slice(0, 14) : o.running;
+  const lanes = top.slice().sort((a, b) => a.ends_at.localeCompare(b.ends_at));
+  const from = now - 365 * 864e5; const to = Math.min(now + 4 * 365 * 864e5, Math.max(now + 365 * 864e5, ...lanes.map(a => Date.parse(a.max_ends_at || a.ends_at)))) + 30 * 864e5;
+  const x = (t) => Math.max(0, Math.min(100, (t - from) / (to - from) * 100));
+  const ticks = []; for (let y = new Date(from).getUTCFullYear() + 1; Date.UTC(y, 0, 1) < to; y++) ticks.push(y); %>
+<section class="forward gantt" aria-label="Contracts running now">
+  <div class="forward-head"><h2>Contracts running now</h2><% if (lanes.some(a => a.max_ends_at)) { %><span class="legend"><span class="key solid"></span> Agreed term <span class="key ext"></span> Possible extension</span><% } %></div>
+  <div class="g-axis" aria-hidden="true"><span></span><div><% ticks.forEach(y => { %><i style="left: <%= x(Date.UTC(y, 0, 1)).toFixed(2) %>%"><%= y %></i><% }) %><b style="left: <%= x(now).toFixed(2) %>%">Today</b></div></div>
+  <% lanes.forEach(a => { const s = x(Date.parse(a.starts_at || a.awarded_at)); const e = x(Date.parse(a.ends_at)); const m = a.max_ends_at ? x(Date.parse(a.max_ends_at)) : e; %>
+    <a class="g-row" href="/market/contracts/<%= a.id %>" title="<%= a.title %>. <%= buyer ? fmt.company(a.holders[0]?.name) : fmt.company(a.buyer) %><%= a.value ? '. ' + fmt.money(a.value, a.currency) + (a.framework ? ' ceiling' : '') : '' %>. Ends <%= fmt.date(a.ends_at) %><%= a.max_ends_at ? ', could extend to ' + fmt.date(a.max_ends_at) : '' %>">
+      <span class="g-name"><strong><%= a.title %></strong><small><%= buyer ? fmt.company(a.holders[0]?.name) : fmt.company(a.buyer) %><%= a.value && !a.framework ? ' · ' + fmt.pounds(a.value) : '' %></small></span>
+      <span class="g-track"><% ticks.forEach(y => { %><i style="left: <%= x(Date.UTC(y, 0, 1)).toFixed(2) %>%"></i><% }) %><b style="left: <%= x(now).toFixed(2) %>%"></b><% if (m > e) { %><span class="g-ext" style="left: <%= e.toFixed(2) %>%; width: <%= (m - e).toFixed(2) %>%"></span><% } %><span class="g-bar" style="left: <%= s.toFixed(2) %>%; width: <%= Math.max(0.6, e - s).toFixed(2) %>%"></span></span>
+      <span class="g-end"><%= fmt.month(a.ends_at) %></span>
+    </a>
+  <% }) %>
+  <% if (o.running.length > lanes.length) { %><p class="muted">The <%= lanes.length %> largest of <%= o.running.length.toLocaleString('en-GB') %>, soonest to end first.</p><% } %>
+</section>
+<% } %>
+<div class="columns even">
+  <section>
+    <div class="sectionhead"><h2><%= buyer ? 'Who they buy from' : 'Who they work for' %></h2></div>
+    <div class="panel"><%- include('partials/ranked', { unit: 'contract', rows: o.others.map(p => ({ href: `/market/${buyer ? 'suppliers' : 'buyers'}/${p.id}`, name: p.name, value: p.value, n: p.n })) }) %></div>
+  </section>
+  <section>
+    <div class="sectionhead"><h2><%= buyer ? 'Awarded by year' : 'Won by year' %></h2></div>
+    <div class="panel yearpanel"><% const peak = Math.max(1, ...o.years.map(y => y.value)); %>
+      <div class="years"><% o.years.forEach(y => { %><div class="year" title="<%= y.year %>: <%= fmt.pounds(y.value) %>, <%= y.awards %> <%= y.awards === 1 ? 'contract' : 'contracts' %>"><span class="n"><%= y.value ? fmt.pounds(y.value) : '' %></span><span class="bar-wrap"><span class="bar <%= y.value ? '' : 'empty' %>" style="height: <%= (y.value / peak * 100).toFixed(1) %>%"></span></span><span class="m"><%= y.year %><small><%= y.awards %></small></span></div><% }) %></div>
+      <p class="muted small-print">By the year each contract was awarded, with the number of contracts beneath. We hold notices published since <%= since ? fmt.month(since) : 'recently' %>, so earlier years are partial.</p>
+    </div>
+    <% if (o.rivals.length) { %>
+      <div class="sectionhead"><h2>Who they compete with</h2></div>
+      <ul class="list panel"><% o.rivals.forEach(r => { %><li><a href="/market/suppliers/<%= r.id %>"><%= fmt.company(r.name) %></a><span class="muted">Wins similar work from <%= r.shared_buyers %> of the same <%= r.shared_buyers === 1 ? 'buyer' : 'buyers' %></span></li><% }) %></ul>
+    <% } %>
+  </section>
+</div>
+<div class="sectionhead"><h2><%= page > 1 ? 'Earlier contracts' : 'Latest contracts' %></h2></div>
+<%- include('partials/contracts', { rows, show: buyer ? ['holder'] : ['buyer'] }) %>
+<% if (page > 1 || rows.length === size) { %><nav class="pager" aria-label="Pages"><% if (page > 1) { %><a class="button small ghost" href="?page=<%= page - 1 %>">Newer</a><% } %><% if (page * size < o.awards) { %><a class="button small ghost" href="?page=<%= page + 1 %>">Older</a><% } %></nav><% } %>
+<%- include('partials/market-notes') %>
+<%- include('partials/foot') %>

@@ -18,6 +18,8 @@ export function exportOrg(db, orgId) {
     opportunities: all(`
       SELECT o.title, o.url, o.funder AS buyer, o.closes_at, o.award_max AS value, o.currency, s.starred, s.hidden, s.note, s.stage
       FROM org_opportunity_state s JOIN opportunities o ON o.id = s.opportunity_id WHERE s.org_id = ? ORDER BY o.id`),
+    following: all(`SELECT f.kind, COALESCE(p.name, a.title) AS name, f.created_at FROM market_follows f
+      LEFT JOIN parties p ON p.id = f.ref_id AND f.kind != 'award' LEFT JOIN awards a ON a.id = f.ref_id AND f.kind = 'award' WHERE f.org_id = ? ORDER BY f.created_at`),
     digests: all('SELECT created_at, item_count, recipients, delivered FROM digests WHERE org_id = ? ORDER BY id'),
     private_sources: all('SELECT key, name, kind, type, enabled FROM sources WHERE org_id = ? ORDER BY key'),
     api_tokens: all('SELECT name, prefix, created_at, last_used_at FROM api_tokens WHERE org_id = ? ORDER BY id'),

@@ -9,6 +9,7 @@ import { emailConfigured } from '../../notify/channels.js';
 import { sendDigest } from '../../notify/digest.js';
 import { localPath, validEmail } from '../context.js';
 import { VISIBLE, visibleSources } from '../../match/visibility.js';
+import { hasAwards, incumbents, renewals } from '../../awards/market.js';
 import { recheckSearches } from '../../notify/alerts.js';
 
 const PAGE = 50;
@@ -23,7 +24,10 @@ export function opportunityRoutes(app, ctx) {
     const searches = db.prepare('SELECT id, name, frequency FROM saved_searches WHERE org_id = ? ORDER BY name').all(req.org.id);
     const profile = getProfile(db, req.org.id);
     const profileEmpty = !splitList(profile.keywords).length && !splitList(profile.cpv_codes).length;
-    res.render('dashboard', { summary, sources, searches, profileEmpty, ingesting: isIngestRunning(), STAGES, STAGE_LABELS });
+    // The next contracts in this firm's field to end, with time still to get ready.
+    const ahead = !profileEmpty && hasAwards(db) ? renewals(db, req.org.id) : null;
+    const nextRenewals = ahead ? ahead.items.filter((a) => Date.parse(a.ends_at) > Date.now() + 60 * 864e5 && Date.parse(a.ends_at) < Date.now() + 365 * 864e5).sort((a, b) => b.match.score - a.match.score || a.ends_at.localeCompare(b.ends_at)).slice(0, 5) : [];
+    res.render('dashboard', { ahead, nextRenewals, summary, sources, searches, profileEmpty, ingesting: isIngestRunning(), STAGES, STAGE_LABELS });
   });
 
   app.get('/feed', requireUser, (req, res) => {
@@ -58,7 +62,7 @@ export function opportunityRoutes(app, ctx) {
       : [];
     // The planned notice this tender grew from, or the tender this planned notice became.
     const related = (id) => (id ? db.prepare(`SELECT o.id, o.title, o.url, o.source_key, o.notice_type FROM opportunities o WHERE o.id = ? AND ${VISIBLE}`).get(id, req.org.id) : null);
-    res.render('opportunity', { opp: full, state: full, match: full.match, also, forerunner: related(opp.forerunner_id), successor: related(opp.superseded_by), STAGES, STAGE_LABELS });
+    res.render('opportunity', { opp: full, state: full, match: full.match, also, forerunner: related(opp.forerunner_id), successor: related(opp.superseded_by), held: incumbents(db, opp), STAGES, STAGE_LABELS });
   });
 
   app.post('/o/:id/state', requireUser, (req, res) => {

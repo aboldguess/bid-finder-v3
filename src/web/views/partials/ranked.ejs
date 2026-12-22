@@ -1,0 +1,13 @@
+<%# A ranked bar list, one hue. Expects: rows [{ href, name, value, n, note }], unit (word for n) %>
+<% const top = Math.max(1, ...rows.map(r => r.value || 0)); %>
+<ol class="ranked">
+  <% rows.forEach(r => { %>
+    <li title="<%= fmt.company(r.name) %>: <%= r.value ? fmt.money(r.value) : 'value not published' %>, <%= r.n %> <%= r.n === 1 ? unit : unit + 's' %>">
+      <span class="r-name"><a href="<%= r.href %>"><%= fmt.company(r.name) %></a><% if (r.note) { %> <small><%= r.note %></small><% } %></span>
+      <span class="r-value"><%= fmt.pounds(r.value) %></span>
+      <span class="r-bar" aria-hidden="true"><span style="width: <%= Math.max(r.value ? 0.6 : 0, (r.value || 0) / top * 100).toFixed(1) %>%"></span></span>
+      <span class="r-n"><%= r.n %> <%= r.n === 1 ? unit : unit + 's' %></span>
+    </li>
+  <% }) %>
+</ol>
+<% if (!rows.length) { %><p class="empty small">Nothing found yet.</p><% } %>

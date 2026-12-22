@@ -1,0 +1,5 @@
+<%# Follow button. Expects: kind, id, on, label (what following does) %>
+<form method="post" action="/market/follow">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="kind" value="<%= kind %>"><input type="hidden" name="id" value="<%= id %>"><input type="hidden" name="back" value="<%= path %>">
+  <button class="button small <%= on ? 'ghost' : '' %>" name="on" value="<%= on ? 0 : 1 %>" title="<%= label %>"><%= on ? '✓ Following' : 'Follow' %></button>
+</form>

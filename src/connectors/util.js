@@ -227,3 +227,12 @@ export function easternOffset(localIso) {
   const nthSunday = (month, n) => { const x = new Date(Date.UTC(y, month, 1)); x.setUTCDate(1 + ((7 - x.getUTCDay()) % 7) + 7 * (n - 1)); return x.getTime(); };
   return d.getTime() >= nthSunday(2, 2) && d.getTime() < nthSunday(10, 1) ? '-04:00' : '-05:00';
 }
+
+// UK regions by NUTS/ITL code ("UKF25" -> "East Midlands"), which notices use
+// for where the work is. Anything else is returned as it came.
+const UK_REGIONS = { UKC: 'North East', UKD: 'North West', UKE: 'Yorkshire and the Humber', UKF: 'East Midlands', UKG: 'West Midlands', UKH: 'East of England', UKI: 'London', UKJ: 'South East', UKK: 'South West', UKL: 'Wales', UKM: 'Scotland', UKN: 'Northern Ireland', UK: 'United Kingdom' };
+export function ukRegion(value) {
+  const v = clean(String(value ?? ''));
+  if (!/^UK[A-Z]?[A-Z0-9]{0,3}$/.test(v)) return v;
+  return UK_REGIONS[v.slice(0, 3)] || UK_REGIONS.UK;
+}

@@ -5,9 +5,11 @@ import express from 'express';
 import { config } from '../config.js';
 import { connectorForSource } from '../connectors/index.js';
 import { isIngestRunning, runAll } from '../ingest/run.js';
-import { STAGES, getFeed, normaliseFilters, setState } from '../match/feed.js';
+import { STAGES, getFeed, getProfile, normaliseFilters, setState } from '../match/feed.js';
 import { visibleSources } from '../match/visibility.js';
 import { entitlement } from '../billing/plans.js';
+import { awardFit, loadAward, renewals, withDetails } from '../awards/market.js';
+import { renewalFilters } from './routes/market.js';
 import { parseFilters, runAlerts, searchResults } from '../notify/alerts.js';
 import { log } from '../log.js';
 import { sha256 } from './context.js';
@@ -50,6 +52,15 @@ export function serialise(o) {
     note: o.note || '',
   };
 }
+
+export const serialiseAward = (a) => ({
+  id: a.id, source: a.source_key, title: a.title, summary: a.summary, buyer: { id: a.buyer_id, name: a.buyer },
+  suppliers: a.holders.map((s) => ({ id: s.id, name: s.name, sme: s.sme == null ? null : Boolean(s.sme) })),
+  value: a.value, currency: a.currency, framework: Boolean(a.framework), route: a.route || null, bids: a.bids,
+  cpv_codes: (a.cpv_codes || '').split(' ').filter(Boolean), location: a.location,
+  awarded_at: a.awarded_at, starts_at: a.starts_at, ends_at: a.ends_at, ends_estimated: Boolean(a.ends_estimated), max_ends_at: a.max_ends_at,
+  status: a.status, url: a.url, app_url: `${config.baseUrl}/market/contracts/${a.id}`, score: a.match?.score ?? null, reasons: a.match?.reasons ?? [],
+});
 
 export function apiRouter(ctx) {
   const { db } = ctx;
@@ -108,6 +119,19 @@ export function apiRouter(ctx) {
     }
     setState(db, req.api.org_id, opp.id, changes);
     res.json(serialise(ctx.withMatch(opp, req.api.org_id)));
+  });
+
+  api.get('/renewals', (req, res) => {
+    const limit = Math.min(200, Math.max(1, Math.floor(Number(req.query.limit)) || 50));
+    const offset = Math.max(0, Math.floor(Number(req.query.offset)) || 0);
+    const look = renewals(db, req.api.org_id, renewalFilters(req.query));
+    res.json({ total: look.total, limit, offset, items: withDetails(db, look.items.slice(offset, offset + limit)).map(serialiseAward) });
+  });
+
+  api.get('/contracts/:id', (req, res) => {
+    const a = loadAward(db, req.params.id);
+    if (!a) return fail(res, 404, 'Contract not found.');
+    res.json(serialiseAward({ ...a, match: awardFit(a, getProfile(db, req.api.org_id)) }));
   });
 
   api.get('/saved-searches', (req, res) => {

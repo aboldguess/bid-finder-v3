@@ -1,0 +1,21 @@
+<%# Who holds the contract this tender may replace. Expects: held { buyer, likely, similar } %>
+<% if (held.likely.length) { const a = held.likely[0]; %>
+<div class="panel incumbent">
+  <h2>Who has it now</h2>
+  <p class="who"><% a.holders.slice(0, 3).forEach((s, i) => { %><%= i ? ', ' : '' %><a href="/market/suppliers/<%= s.id %>"><%= fmt.company(s.name) %></a><% }) %><%= a.holders.length > 3 ? ` and ${a.holders.length - 3} more` : '' %></p>
+  <p class="muted">Likely current holder, matched from <a href="/market/contracts/<%= a.id %>"><%= a.title %></a>, awarded by the same buyer in <%= fmt.month(a.awarded_at) %>.</p>
+  <dl class="mini">
+    <% if (a.value) { %><div><dt><%= a.framework ? 'Framework ceiling' : 'Last price' %></dt><dd><%= fmt.money(a.value, a.currency) %></dd></div><% } %>
+    <% if (a.bids) { %><div><dt>Bids last time</dt><dd><%= a.bids %></dd></div><% } %>
+    <% if (a.ends_at) { %><div><dt><%= a.ends_estimated ? 'Ends about' : 'Ends' %></dt><dd><%= fmt.month(a.ends_at) %></dd></div><% } %>
+  </dl>
+  <% if (held.likely.length > 1) { %><details><summary>Other close matches</summary><ul class="plain"><% held.likely.slice(1).forEach(x => { %><li><a href="/market/contracts/<%= x.id %>"><%= x.title %></a><small><%= fmt.company(x.holders[0]?.name) %> · <%= fmt.month(x.awarded_at) %></small></li><% }) %></ul></details><% } %>
+</div>
+<% } else if (held.similar.length) { %>
+<div class="panel incumbent">
+  <h2>Who this buyer has used</h2>
+  <p class="muted">Recent winners of the same kind of work. We did not find an earlier version of this exact contract.</p>
+  <ul class="plain"><% held.similar.forEach(x => { %><li><% if (x.holders[0]) { %><a href="/market/suppliers/<%= x.holders[0].id %>"><%= fmt.company(x.holders[0].name) %></a><% } %><small><a href="/market/contracts/<%= x.id %>"><%= x.title %></a><%= x.value && !x.framework ? ` · ${fmt.pounds(x.value)}` : '' %> · <%= fmt.month(x.awarded_at) %></small></li><% }) %></ul>
+</div>
+<% } %>
+<% if (held.buyer) { %><p class="muted buyerlink"><a href="/market/buyers/<%= held.buyer.id %>">Everything <%= fmt.company(held.buyer.name) %> has bought</a></p><% } %>
