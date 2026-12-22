@@ -74,7 +74,7 @@ let running = false;
 
 // Works for up to `budgetMs`, both portals side by side (each has its own rate limit).
 export async function runBackfill(db, { budgetMs = 50e3, onPage, ...opts } = {}) {
-  if (running) return;
+  if (running || !((opts.days ?? config.awardHistoryDays) > 0)) return; // 0 also stops one already under way
   running = true;
   try {
     planBackfills(db, opts);
@@ -88,11 +88,11 @@ export async function runBackfill(db, { budgetMs = 50e3, onPage, ...opts } = {})
 }
 
 // Progress for the admin page and the command line.
-export function backfillStatus(db, { now = Date.now() } = {}) {
+export function backfillStatus(db, { now = Date.now(), days = config.awardHistoryDays } = {}) {
   return db.prepare('SELECT b.*, s.name, s.enabled FROM award_backfills b JOIN sources s ON s.key = b.source_key ORDER BY s.name').all().map((b) => {
     const total = Math.max(1, (Date.parse(`${b.started_at.replace(' ', 'T')}Z`) - Date.parse(b.until_day)) / DAY);
     const left = Math.max(0, (Date.parse(b.next_day) - Date.parse(b.until_day)) / DAY + 1);
     const percent = b.finished_at ? 100 : Math.min(99, Math.max(0, Math.round((1 - left / total) * 100)));
-    return { ...b, percent, skipped: b.skipped.split(' ').filter(Boolean), waiting: Boolean(b.retry_at && Date.parse(b.retry_at) > now) };
+    return { ...b, enabled: b.enabled && days > 0 ? 1 : 0, percent, skipped: b.skipped.split(' ').filter(Boolean), waiting: Boolean(b.retry_at && Date.parse(b.retry_at) > now) };
   });
 }

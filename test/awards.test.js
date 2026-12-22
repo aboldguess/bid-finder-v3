@@ -172,6 +172,12 @@ test('backfill: newest day first, page by page, and carries on where it stopped'
   assert.equal(asked.length, 4, 'a finished history stays finished');
   await runBackfill(db, { now, days: 3, sources: [source] });
   assert.equal(asked.at(-1), day(-3), 'a longer setting reads only the older days');
+
+  planBackfills(db, { now, days: 5, sources: [source] });
+  const before = asked.length;
+  await runBackfill(db, { now, days: 0, sources: [source] });
+  assert.equal(asked.length, before, 'setting it to 0 stops a history already under way');
+  assert.equal(backfillStatus(db, { days: 0 })[0].enabled, 0);
 });
 
 test('backfill: a failing day is retried later and later, then left behind and listed', async () => {
