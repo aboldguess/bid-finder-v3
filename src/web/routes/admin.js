@@ -59,7 +59,7 @@ export function adminRoutes(app, ctx) {
     `).all();
     const runs = db.prepare('SELECT r.*, s.name FROM source_runs r JOIN sources s ON s.key = r.source_key ORDER BY r.id DESC LIMIT 25').all();
     const auditRows = db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 40').all();
-    res.render('admin', { sources, orgs, runs, audit: auditRows, credentials: credentials(), ingesting: isIngestRunning(), plans: listPlans(db) });
+    res.render('admin', { sources, orgs, runs, audit: auditRows, launch: ctx.visits.report(), feedback: db.prepare('SELECT * FROM feedback ORDER BY id DESC LIMIT 50').all(), credentials: credentials(), ingesting: isIngestRunning(), plans: listPlans(db) });
   });
 
   app.post('/admin/ingest', guard, (req, res) => {

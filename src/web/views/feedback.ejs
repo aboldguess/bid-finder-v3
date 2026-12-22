@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Feedback' }) %>
+<section class="narrow panel">
+  <% if (sent) { %>
+    <h1>Thank you, we have it</h1>
+    <p>A person reads every message. If you left an email address, we will reply to it.</p>
+    <p><a class="button" href="<%= user ? '/dashboard' : '/' %>">Back to Bid Finder</a></p>
+  <% } else { %>
+    <h1>Tell us what you think</h1>
+    <p class="muted">Something broken, missing or confusing? A portal we should add? Say it as bluntly as you like.</p>
+    <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+    <form method="post" action="/feedback" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="page" value="<%= form.page || '' %>">
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input name="<%= honeypot %>" tabindex="-1" autocomplete="off"></label></div>
+      <label>Your message <textarea name="message" rows="6" required maxlength="4000"><%= form.message || '' %></textarea></label>
+      <label>Email <input type="email" name="email" value="<%= form.email || '' %>" autocomplete="email"><small>Only if you would like a reply.</small></label>
+      <button class="button">Send feedback</button>
+    </form>
+  <% } %>
+</section>
+<%- include('partials/foot') %>

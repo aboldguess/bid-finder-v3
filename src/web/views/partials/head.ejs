@@ -5,14 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title><%= typeof title !== 'undefined' ? title + ' · ' : '' %>Bid Finder</title>
+  <meta name="theme-color" content="#0f2a43">
   <% if (typeof description !== 'undefined') { %><meta name="description" content="<%= description %>">
-  <meta property="og:title" content="Bid Finder: <%= title %>"><meta property="og:description" content="<%= description %>"><meta property="og:type" content="website"><% } %>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="/static/app.js" defer></script>
+  <meta property="og:title" content="Bid Finder: <%= title %>"><meta property="og:description" content="<%= description %>"><meta property="og:type" content="website"><meta property="og:site_name" content="Bid Finder"><% } %>
+  <% if (typeof description !== 'undefined' && locals.shareBase) { %><meta property="og:url" content="<%= shareBase %><%= path === '/try' ? '/' : path %>"><meta property="og:image" content="<%= shareBase %><%= asset('share.png') %>"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Bid Finder: say what you do, see what you could bid for"><meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="<%= shareBase %><%= path === '/try' ? '/' : path %>"><% } %>
+  <% if (locals.noindex) { %><meta name="robots" content="noindex"><% } %>
+  <link rel="icon" href="<%= asset('favicon.svg') %>" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="<%= asset('touch-icon.png') %>">
+  <link rel="stylesheet" href="<%= asset('style.css') %>">
+  <% if (hosted) { %><link rel="stylesheet" href="<%= asset('public.css') %>"><% } %>
+  <script src="<%= asset('app.js') %>" defer></script>
+  <% if (hosted && !(user && !demo)) { %><script src="<%= asset('try.js') %>" defer></script><% } %>
 </head>
 <body>
 <% if (locals.promo) { %><div class="promo" style="background: <%= promo.colour %>"><%= promo.text %> <a href="/pricing" style="color: inherit">See prices</a></div><% } %>
+<% if (locals.demo) { %><div class="demo-bar"><span>You are looking round a demo account. The notices are real; nothing you change is saved.</span><span class="demo-actions"><% if (canRegister) { %><a class="button small" href="/register">Start your free trial</a><% } %><form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link">Leave the demo</button></form></span></div><% } %>
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M8 11.5l2.2 2.2L14.5 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Bid Finder</a>
@@ -26,7 +34,7 @@
         <a href="/profile" class="<%= path === '/profile' ? 'active' : '' %>">Profile</a>
         <% if (user.is_platform_admin) { %><a href="/admin" class="<%= path.startsWith('/admin') ? 'active' : '' %>">Admin</a><% } %>
       </nav>
-      <details class="usermenu">
+      <% if (!locals.demo) { %><details class="usermenu">
         <summary><span class="avatar"><%= (user.name || '?').slice(0, 1).toUpperCase() %></span><span class="org"><%= org.name %></span></summary>
         <div class="menu">
           <div class="menu-who"><strong><%= user.name %></strong><span><%= user.email %></span></div>
@@ -37,13 +45,13 @@
           <a href="/api">API</a>
           <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button>Sign out</button></form>
         </div>
-      </details>
+      </details><% } %>
     <% } else { %>
-      <nav class="mainnav right"><% if (locals.hosted) { %><a href="/pricing">Pricing</a><% } %><% if (locals.canRegister) { %><a href="/register">Create account</a><% } %><a href="/login">Sign in</a></nav>
+      <nav class="mainnav right" aria-label="Main"><% if (locals.hosted) { %><a href="/demo">Demo</a><a href="/pricing">Pricing</a><% } %><% if (locals.canRegister) { %><a href="/register">Create account</a><% } %><a href="/login">Sign in</a></nav>
     <% } %>
   </div>
 </header>
-<main class="<%= typeof wide !== 'undefined' && wide ? 'wide' : '' %>">
+<main class="<%= locals.bleed ? 'public ' : '' %><%= typeof wide !== 'undefined' && wide ? 'wide' : '' %>">
 <% if (user && access && access.readOnly) { %><p class="flash warn">Your <%= access.reason === 'trial-ended' ? 'free trial has ended' : 'subscription has ended' %>, so changes and alerts are paused. Everything is still here. <a href="/billing">Choose a plan</a></p>
 <% } else if (user && access && access.status === 'trialing' && access.trialDaysLeft <= 7) { %><p class="flash"><%= access.trialDaysLeft %> <%= access.trialDaysLeft === 1 ? 'day' : 'days' %> left in your free trial. <a href="/billing">Choose a plan</a></p><% } %>
 <% if (user && !user.email_verified_at) { %><form class="flash warn" method="post" action="/account/verify"><input type="hidden" name="_csrf" value="<%= csrfToken %>">Please confirm your email address. Until you do, we will not send you alerts or digests. Nothing arrived? <button class="linkbutton">Send a new link</button></form><% } %>

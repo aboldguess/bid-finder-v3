@@ -11,6 +11,8 @@ export async function serve({ port = config.port, host = config.host, strictPort
   const db = getDb();
   const app = createApp(db);
   const { server, port: actual } = await listen(app, { port, host, strict: strictPort });
+  // Keep idle connections open for longer than cloudflared does (90 s), so it never sends a request down one we are closing.
+  server.keepAliveTimeout = 95e3;
   if (actual !== port) log.warn(`Port ${port} is in use, so Bid Finder is using ${actual} instead.`);
   // Links in emails and alerts should point at the port we really got, unless BASE_URL was set.
   if (!process.env.BASE_URL) config.baseUrl = `http://localhost:${actual}`;

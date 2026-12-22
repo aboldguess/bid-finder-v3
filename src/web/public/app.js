@@ -1,5 +1,21 @@
 // Progressive enhancement. Every page works without this file.
 
+// A short message at the bottom of the screen, read out by screen readers.
+let toastTimer;
+function toast(message) {
+  let el = document.querySelector('.toast');
+  if (!el) {
+    el = document.createElement('p');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 6000);
+}
+
 // Star and hide from a list without reloading.
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('.card [data-action]');
@@ -9,12 +25,16 @@ document.addEventListener('click', async (event) => {
   if (!csrf) return;
   const field = button.dataset.action;
   const next = button.getAttribute('aria-pressed') !== 'true';
-  const res = await fetch(`/o/${card.dataset.id}/state`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-    body: JSON.stringify({ [field]: next }),
-  });
-  if (!res.ok) return;
+  let res;
+  try {
+    res = await fetch(`/o/${card.dataset.id}/state`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      body: JSON.stringify({ [field]: next }),
+    });
+  } catch { return toast('That was not saved: we could not reach Bid Finder. Check your connection and try again.'); }
+  if (res.redirected) return toast('You have been signed out, so that was not saved. Sign in and try again.');
+  if (!res.ok) return toast((await res.json().catch(() => ({}))).error || 'That was not saved. Refresh the page and try again.');
   button.setAttribute('aria-pressed', String(next));
   if (field === 'starred') card.classList.toggle('starred', next);
   if (field === 'hidden' && next) card.classList.add('gone');

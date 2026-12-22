@@ -8,6 +8,10 @@ export class SqliteStore extends session.Store {
   constructor(db) {
     super();
     this.db = db;
+    this.sweep();
+    setInterval(() => { try { this.sweep(); } catch { /* the database is closing or busy: next hour will do */ } }, 3600e3).unref();
+  }
+  sweep() {
     this.db.prepare('DELETE FROM sessions WHERE expires < ?').run(Date.now());
   }
   get(sid, cb) {
@@ -15,7 +19,9 @@ export class SqliteStore extends session.Store {
     cb(null, row && row.expires > Date.now() ? JSON.parse(row.sess) : null);
   }
   set(sid, sess, cb) {
-    const expires = sess.cookie?.expires ? new Date(sess.cookie.expires).getTime() : Date.now() + 864e5;
+    const day = Date.now() + 864e5;
+    // Someone who only opened a form is forgotten after a day; signing in lasts as long as the cookie.
+    const expires = sess.userId && sess.cookie?.expires ? new Date(sess.cookie.expires).getTime() : day;
     this.db.prepare('INSERT INTO sessions (sid, sess, expires) VALUES (?, ?, ?) ON CONFLICT(sid) DO UPDATE SET sess = excluded.sess, expires = excluded.expires')
       .run(sid, JSON.stringify(sess), expires);
     cb?.(null);
@@ -24,22 +30,27 @@ export class SqliteStore extends session.Store {
     this.db.prepare('DELETE FROM sessions WHERE sid = ?').run(sid);
     cb?.(null);
   }
+  // Called on every page. Only the expiry can have moved, so write it at most once an hour.
   touch(sid, sess, cb) {
-    this.set(sid, sess, cb);
+    if (sess.userId && sess.cookie?.expires) {
+      const expires = new Date(sess.cookie.expires).getTime();
+      this.db.prepare('UPDATE sessions SET expires = ? WHERE sid = ? AND expires < ?').run(expires, sid, expires - 3600e3);
+    }
+    cb?.(null);
   }
 }
 
 // Synchroniser-token CSRF: one random token per session, required on every
-// state-changing request as a form field or an X-CSRF-Token header.
+// state-changing request as a form field or an X-CSRF-Token header. The token
+// is only made when a page prints it in a form, so people (and crawlers) who
+// just read pages get no cookie and leave no session behind.
 export function csrf(req, res, next) {
-  req.session.csrf ??= crypto.randomBytes(24).toString('hex');
-  res.locals.csrfToken = req.session.csrf;
+  res.locals.csrfToken = { toString: () => (req.session.csrf ??= crypto.randomBytes(24).toString('hex')) };
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
-  const sent = req.body?._csrf || req.get('x-csrf-token') || '';
-  const a = Buffer.from(sent);
-  const b = Buffer.from(req.session.csrf);
-  if (a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
-  res.status(403).send('Your session expired. Go back, refresh the page and try again.');
+  const a = Buffer.from(String(req.body?._csrf || req.get('x-csrf-token') || ''));
+  const b = Buffer.from(req.session.csrf || '');
+  if (b.length && a.length === b.length && crypto.timingSafeEqual(a, b)) return next();
+  next(Object.assign(new Error('CSRF token missing or out of date'), { status: 403, expose: true, stale: true }));
 }
 
 // At most 10 failed logins per email+IP in 15 minutes.
@@ -98,6 +109,9 @@ export const createAuthLimits = (opts = {}) => ({
   signupAttempts: createLimiter({ max: 10, windowMs: 60 * 60e3, ...opts }),
   // Accounts actually created from one address.
   signupCreated: createLimiter({ max: 5, windowMs: 24 * 60 * 60e3, ...opts }),
+  // Searches in the public finder, and messages from the feedback page.
+  finder: createLimiter({ max: 60, windowMs: 60e3, ...opts }),
+  feedback: createLimiter({ max: 5, windowMs: 60 * 60e3, ...opts }),
   // Password reset requests, per address and per email (used by the reset form).
   resetIp: createLimiter({ max: 10, windowMs: 60 * 60e3, ...opts }),
   resetEmail: createLimiter({ max: 3, windowMs: 60 * 60e3, ...opts }),

@@ -76,6 +76,21 @@ To rotate `SESSION_SECRET`, change it and restart; everyone is signed out. `BIDF
 
 If you are locked out, `bidfinder reset-password you@example.co.uk` prints a new password.
 
+## Launching to strangers
+
+Hosted mode has a public side that needs no account:
+
+- **The finder** on the home page (`/`, or `/try?keywords=...` for a link that opens on a search) scores live public notices against what someone types. It works from a copy held in memory for five minutes. Signing up from it carries the choices over, so the new account opens on a ready feed.
+- **The demo account** (`/demo`) is a made-up firm matched against today's real notices. It is made the first time someone opens it, refreshed daily, read-only, belongs to nobody and never sends email. Pages it may show are listed in `src/demo.js` (`DEMO_PAGES`); any other page asks for an account.
+- **Feedback** (`/feedback`) appears on the Admin page and is emailed to `SUPPORT_EMAIL`.
+- **Where people come from.** Add `?ref=name` to each link you post (`https://your.domain/?ref=reddit`). Admin shows visits, finder searches, demo openings and sign-ups for each. Only daily totals are kept: no cookies and no addresses.
+
+What protects a small machine: 300 pages a minute per address (`REQUESTS_PER_MINUTE`; an IPv6 /64 counts as one address), 60 searches a minute per address, one shared copy of the home page, and a "busy" page for new visitors when the process falls behind, so signed-in customers carry on. `bidfinder_requests_refused_total` in the metrics counts who was turned away and why.
+
+Before you post a link, run `npm run loadtest` on the machine itself. It uses a throwaway copy, not your data. To retake the home page and link-preview pictures with your own live notices: `npm run images -- --url https://your.domain`.
+
+Before launch, check: the wording in Admin → Legal pages is in place (until then the terms and privacy pages say it is still being written), `SMTP_URL` and `SUPPORT_EMAIL` are set, and a real card payment has gone through.
+
 ## Acceptance test
 
 `npm run test:e2e` drives a real browser through the whole hosted journey: home page, trial sign-up, email confirmation, the welcome page, a saved-search alert, paying through a stand-in for Stripe Checkout, another customer's isolation, the subscription ending (read-only), export and deleting the organisation, plus a phone-width check of the public pages and a check that no page logs a script error. It needs Playwright's Chromium (`npx playwright install chromium`) and runs in CI on every pull request.
