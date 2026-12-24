@@ -126,6 +126,42 @@ test('ingest: an early engagement notice is linked to the tender it becomes, and
   assert.ok(!titles.includes('Early engagement: depot wheel lathe test rig'), 'the planned notice steps aside for its tender');
 });
 
+test('ingest: when the tender is a copy of one already on another portal, the watched state goes to the copy people see', async () => {
+  const { db, ann } = await setup();
+  const closes = future(30);
+  saveOpportunities(db, FTS, [tender({ external_id: 'fts-1', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  saveOpportunities(db, CF, [planned({ external_id: 'ee-2', title: 'Early engagement: depot wheel lathe test rig' })]);
+  const plan = row(db, 'contracts-finder', 'ee-2');
+  setState(db, ann.orgId, plan.id, { starred: 1, note: 'Watching this' });
+  const before = row(db, 'find-a-tender', 'fts-1');
+  setState(db, ann.orgId, before.id, { starred: 1 });
+  setState(db, ann.orgId, before.id, { starred: 0 }); // looked at it once: a default row is left behind
+  saveOpportunities(db, CF, [tender({ external_id: 'cf-1', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  const original = row(db, 'find-a-tender', 'fts-1');
+  const copy = row(db, 'contracts-finder', 'cf-1');
+  assert.equal(copy.duplicate_of, original.id);
+  assert.equal(row(db, 'contracts-finder', 'ee-2').superseded_by, original.id);
+  assert.equal(original.forerunner_id, plan.id);
+  assert.ok(original.opened_at);
+  const state = db.prepare('SELECT * FROM org_opportunity_state WHERE org_id = ? AND opportunity_id = ?').get(ann.orgId, original.id);
+  assert.equal(state?.note, 'Watching this');
+  assert.equal(state?.starred, 1, 'merged into the state the team already had on the original');
+  assert.ok(getFeed(db, ann.orgId, { view: 'starred' }).items.some((o) => o.id === original.id));
+});
+
+test('ingest: a planned notice that a tender on another portal took over, then opens itself, does not hide that tender', async () => {
+  const { db, ann } = await setup();
+  const closes = future(30);
+  saveOpportunities(db, FTS, [planned({ external_id: 'fts-p', title: 'Depot wheel lathe test rig' })]);
+  saveOpportunities(db, CF, [tender({ external_id: 'cf-t', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  const cf = row(db, 'contracts-finder', 'cf-t');
+  assert.equal(row(db, 'find-a-tender', 'fts-p').superseded_by, cf.id);
+  saveOpportunities(db, FTS, [tender({ external_id: 'fts-p', title: 'Depot wheel lathe test rig', closes_at: closes })]);
+  assert.equal(row(db, 'contracts-finder', 'cf-t').duplicate_of, null);
+  const ids = getFeed(db, ann.orgId, { view: 'all' }).items.filter((o) => o.title === 'Depot wheel lathe test rig').map((o) => o.id);
+  assert.deepEqual(ids, [cf.id], 'one live tender, the one that took over');
+});
+
 test('isolation: a private tender never takes over a public planned notice', async () => {
   const { db, ann } = await setup();
   db.prepare(`INSERT INTO sources (key, name, kind, type, org_id) VALUES ('custom-acme', 'Acme portal', 'portal', 'tender', ?)`).run(ann.orgId);
@@ -217,6 +253,17 @@ test('watching: a team that shortlisted a coming-up tender is emailed the day it
   assert.deepEqual(sent[0].to, ['ann@acme.example'], 'to the team when it has no digest list');
   await runAlerts(db, { channels });
   assert.equal(sent.length, 1, 'only once');
+});
+
+test('watching: an organisation with no confirmed email address is not sent opening notices', async () => {
+  const { db, ann } = await setup();
+  db.prepare('UPDATE users SET email_verified_at = NULL WHERE id = ?').run(ann.id);
+  saveOpportunities(db, FTS, [planned({ external_id: 'u1', title: 'Hydraulic test rig' })]);
+  setState(db, ann.orgId, row(db, 'find-a-tender', 'u1').id, { starred: 1 });
+  saveOpportunities(db, FTS, [tender({ external_id: 'u1', title: 'Hydraulic test rig' })]);
+  const sent = [];
+  await runAlerts(db, { channels: { sendEmail: async (m) => sent.push(m) } });
+  assert.equal(sent.length, 0);
 });
 
 test('webhooks say which matches are coming up and which have just opened', () => {

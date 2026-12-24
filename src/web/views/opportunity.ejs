@@ -47,6 +47,7 @@
       <% } %>
     </div>
     <aside>
+      <%- include('partials/incumbent', { held }) %>
       <% if (match.reasons.length) { %>
         <div class="panel"><h2>Why it scored <%= match.score %></h2><ul class="reasons vertical"><% match.reasons.forEach(r => { %><li><%= r %></li><% }) %></ul></div>
       <% } %>

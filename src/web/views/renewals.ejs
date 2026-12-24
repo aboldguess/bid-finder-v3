@@ -1,0 +1,62 @@
+<%- include('partials/head', { title: 'Renewals', wide: true }) %>
+<div class="pagehead"><h1>Contracts up for renewal</h1>
+  <a class="button small ghost" href="/renewals.csv?<%= query %>">Download as CSV</a>
+</div>
+<p class="muted lede">Public contracts other firms hold today, by when they end. Most are bought again, and buyers usually start planning 6 to 12 months ahead. Get in touch before the tender is written.</p>
+<% if (filling) { %><p class="notice">Reading back through past award notices: <%= filling.map(b => `${b.name.replace(' (GOV.UK)', '')} back to ${fmt.month(b.next_day)}`).join(', ') %>. More contracts appear here as older years arrive.</p><% } %>
+<section class="kpis">
+  <div class="kpi kpi-plan"><span class="kpi-n"><%= look.act.toLocaleString('en-GB') %></span><span class="kpi-l">To get ahead of now</span><span class="kpi-s">End in 3 to 12 months</span></div>
+  <div class="kpi"><span class="kpi-n"><%= look.soon.toLocaleString('en-GB') %></span><span class="kpi-l">End within 6 months</span></div>
+  <div class="kpi"><span class="kpi-n"><%= look.total.toLocaleString('en-GB') %></span><span class="kpi-l"><%= view === 'matches' ? 'Fit you' : view === 'following' ? 'From those you follow' : 'All contracts' %></span><span class="kpi-s">Ending in the next two years</span></div>
+  <div class="kpi"><span class="kpi-n"><%= fmt.pounds(look.value) %></span><span class="kpi-l">Combined value</span><span class="kpi-s">Without framework ceilings or £1bn+ awards</span></div>
+</section>
+<section class="forward" aria-label="Contracts ending by month">
+  <div class="forward-head"><h2>When they end</h2>
+    <form method="get" action="/renewals" class="row">
+      <input type="search" name="q" value="<%= q %>" placeholder="Work, buyer or holder" aria-label="Search">
+      <select name="view" aria-label="Which"><option value="matches">That fit you</option><option value="following" <%= view === 'following' ? 'selected' : '' %>>From those you follow</option><option value="all" <%= view === 'all' ? 'selected' : '' %>>Everything</option></select>
+      <select name="min_value" aria-label="Minimum value"><option value="">Any value</option><% [25000, 100000, 500000, 1000000, 5000000].forEach(v => { %><option value="<%= v %>" <%= min_value === v ? 'selected' : '' %>><%= fmt.pounds(v) %> and up</option><% }) %></select>
+      <select name="sort" aria-label="Order"><option value="fit">Best fit first</option><option value="soonest" <%= sort === 'soonest' ? 'selected' : '' %>>Soonest first</option></select>
+      <label class="check"><input type="checkbox" name="oneoff" value="1" <%= oneoff ? 'checked' : '' %>> Include one-off jobs and works</label>
+      <button class="button small">Apply</button>
+    </form>
+  </div>
+  <div class="months months-24">
+    <% look.months.forEach(m => { %>
+      <a class="month <%= m.key === month ? 'chosen' : '' %>" href="/renewals?<%= query ? query + '&' : '' %>month=<%= m.key %>#list" title="<%= fmt.month(m.date) %>: <%= m.count %> <%= m.count === 1 ? 'contract' : 'contracts' %> ending<%= m.value ? ', worth ' + fmt.pounds(m.value) : '' %>">
+        <span class="bar-wrap"><span class="bar <%= m.count ? '' : 'empty' %>" style="height: <%= Math.round(m.count / look.peak * 100) %>%"></span></span>
+        <span class="n"><%= m.count || '' %></span>
+        <span class="m"><%= fmt.month(m.date).replace(/ (\d{2})(\d{2})$/, " '$2") %></span>
+      </a>
+    <% }) %>
+  </div>
+</section>
+<div class="sectionhead" id="list"><h2><%= month ? `Ending in ${fmt.month(month + '-15')}` : sort === 'fit' ? 'Best fit to chase now' : 'Soonest first' %></h2><% if (month) { %><a href="/renewals?<%= query %>">Show all months</a><% } else { %><span class="muted"><%= shown.total.toLocaleString('en-GB') %> contracts<%= sort === 'fit' ? ' ending in two months or more' : '' %></span><% } %></div>
+<div class="cards">
+  <% shown.items.forEach(a => { const days = (Date.parse(a.ends_at) - Date.now()) / 864e5; %>
+  <article class="card renewal">
+    <span class="score <%= fmt.band(a.match.score) %>" title="Fit score, out of 100"><%= a.match.score %></span>
+    <div class="card-body">
+      <a class="card-title" href="/market/contracts/<%= a.id %>"><%= a.title %></a>
+      <div class="meta">
+        <a class="buyer quiet" href="/market/buyers/<%= a.buyer_id %>"><%= fmt.company(a.buyer) %></a>
+        <% if (a.value) { %><span class="value"><%= fmt.value({ award_max: a.value, currency: a.currency, type: 'tender' }) %><%= a.framework ? ' ceiling' : '' %></span><% } %>
+        <% if (a.location) { %><span><%= a.location %></span><% } %>
+        <% if (a.bids) { %><span><%= a.bids %> <%= a.bids === 1 ? 'bid' : 'bids' %> last time</span><% } %>
+      </div>
+      <p class="heldby">Held by <% a.holders.slice(0, 3).forEach((s, i) => { %><%= i ? ', ' : '' %><a href="/market/suppliers/<%= s.id %>"><%= fmt.company(s.name) %></a><% }) %><%= a.holders.length > 3 ? ` and ${a.holders.length - 3} more` : '' %></p>
+      <% if (a.match.reasons.length) { %><ul class="reasons"><% a.match.reasons.forEach(r => { %><li><%= r %></li><% }) %></ul><% } %>
+    </div>
+    <div class="ends <%= days < 0 ? 'past' : days <= 92 ? 'late' : days <= 365 ? 'act' : '' %>">
+      <strong><%= fmt.date(a.ends_at) %></strong>
+      <span><%= a.ends_estimated ? 'estimated, ' : '' %><%= fmt.gap(a.ends_at) %></span>
+      <% if (a.max_ends_at) { %><small>could extend to <%= fmt.month(a.max_ends_at) %></small><% } %>
+    </div>
+  </article>
+  <% }) %>
+  <% if (!shown.items.length) { %><p class="empty"><% if (view === 'following') { %>Nothing from the buyers, companies and contracts you follow. <a href="/market">Find some to follow</a>.<% } else { %>No contracts match. Try <a href="/renewals?view=all">everything</a>, or <a href="/profile">widen your profile</a>.<% } %></p><% } %>
+</div>
+<% if (shown.pages > 1) { const link = (p) => `/renewals?${query}${month ? '&month=' + month : ''}&page=${p}#list`; %>
+  <nav class="pager" aria-label="Pages"><% if (page > 1) { %><a class="button small ghost" href="<%= link(page - 1) %>">Previous</a><% } %><span class="muted">Page <%= page %> of <%= shown.pages %></span><% if (page < shown.pages) { %><a class="button small ghost" href="<%= link(page + 1) %>">Next</a><% } %></nav>
+<% } %>
+<%- include('partials/foot') %>

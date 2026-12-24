@@ -1,0 +1,18 @@
+<%# News about followed companies, buyers and contracts. Inline styles only, since mail clients ignore stylesheets. %>
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:640px;margin:0 auto;color:#1f2937">
+  <h1 style="font-size:20px;margin:0 0 4px"><%= heading %></h1>
+  <p style="color:#6b7280;margin:0 0 20px">News about the companies, buyers and contracts <%= org.name %> follows.</p>
+  <% sections.forEach(s => { %>
+    <h2 style="font-size:15px;margin:22px 0 4px"><%= s.title %></h2>
+    <p style="font-size:13px;color:#6b7280;margin:0 0 10px"><%= s.intro %></p>
+    <% s.items.slice(0, 20).forEach(i => { %>
+      <div style="border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px;margin:0 0 10px">
+        <div style="font-size:12px;color:#6b7280;text-transform:uppercase;letter-spacing:.04em"><%= i.label %></div>
+        <a href="<%= baseUrl %><%= i.path %>" style="font-size:16px;font-weight:bold;color:#1d4ed8;text-decoration:none"><%= i.title %></a>
+        <div style="font-size:13px;color:#374151;margin-top:4px"><%= i.detail %></div>
+      </div>
+    <% }) %>
+    <% if (s.items.length > 20) { %><p style="font-size:13px;color:#6b7280">And <%= s.items.length - 20 %> more on the site.</p><% } %>
+  <% }) %>
+  <p style="font-size:12px;color:#6b7280">Change what you follow <a href="<%= baseUrl %>/market/following">here</a>.</p>
+</div>

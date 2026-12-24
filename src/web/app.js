@@ -26,6 +26,7 @@ import { openapi } from './openapi.js';
 import { accountRoutes } from './routes/account.js';
 import { emailRoutes } from './routes/email.js';
 import { opportunityRoutes } from './routes/opportunities.js';
+import { marketRoutes } from './routes/market.js';
 import { searchRoutes } from './routes/searches.js';
 import { adminRoutes } from './routes/admin.js';
 
@@ -193,6 +194,7 @@ export function createApp(db, { mail, stripe } = {}) {
 
   emailRoutes(app, ctx);
   accountRoutes(app, ctx);
+  marketRoutes(app, ctx);
   opportunityRoutes(app, ctx);
   welcomeRoutes(app, ctx);
   dataRoutes(app, ctx);

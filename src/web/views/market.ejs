@@ -1,0 +1,24 @@
+<%- include('partials/head', { title: 'Who wins', wide: true }) %>
+<div class="pagehead"><h1><%= f.personal ? 'Who wins in your field' : 'Who wins public contracts' %></h1></div>
+<%- include('partials/market-nav', { tab: view === 'all' ? 'all' : 'field', q: '' }) %>
+<% if (!f.personal && view !== 'all') { %><p class="notice">This shows every public contract because your profile is empty. <a href="/profile">Add your keywords or categories</a> to see only your competitors and customers.</p><% } %>
+<section class="kpis">
+  <div class="kpi"><span class="kpi-n"><%= f.awards.toLocaleString('en-GB') %></span><span class="kpi-l">Contracts awarded</span><span class="kpi-s">By <%= f.buyers.toLocaleString('en-GB') %> buyers<%= since ? `, notices since ${fmt.month(since)}` : '' %></span></div>
+  <div class="kpi"><span class="kpi-n"><%= fmt.pounds(f.value_year) %></span><span class="kpi-l">Spent in the last 12 months</span><% if (f.cap) { %><span class="kpi-s">Contracts up to <%= fmt.pounds(f.cap) %>, your range</span><% } %></div>
+  <div class="kpi"><span class="kpi-n"><%= f.bids_known >= 10 ? f.bids.toFixed(1) : '–' %></span><span class="kpi-l">Average bids per contract</span><span class="kpi-s"><%= f.bids_known >= 10 ? `Where published (${f.bids_known.toLocaleString('en-GB')} contracts)` : 'Too few published yet' %></span></div>
+  <div class="kpi good"><span class="kpi-n"><%= fmt.percent(f.smeShare) %></span><span class="kpi-l">Won by smaller firms</span><span class="kpi-s">Of winners whose size is stated</span></div>
+</section>
+<div class="columns even">
+  <section>
+    <div class="sectionhead"><h2><%= f.personal ? 'Your competition' : 'Top suppliers' %></h2><span class="muted">by value won</span></div>
+    <div class="panel"><%- include('partials/ranked', { unit: 'win', rows: f.topSuppliers.slice(0, 15).map(s => ({ href: '/market/suppliers/' + s.id, name: s.name, value: s.value, n: s.wins, note: s.frameworks ? `on ${s.frameworks} framework${s.frameworks === 1 ? '' : 's'}` : '' })) }) %></div>
+  </section>
+  <section>
+    <div class="sectionhead"><h2><%= f.personal ? 'Your customers' : 'Top buyers' %></h2><span class="muted">by value awarded</span></div>
+    <div class="panel"><%- include('partials/ranked', { unit: 'award', rows: f.topBuyers.slice(0, 15).map(s => ({ href: '/market/buyers/' + s.id, name: s.name, value: s.value, n: s.awards })) }) %></div>
+  </section>
+</div>
+<div class="sectionhead"><h2>Latest wins</h2></div>
+<%- include('partials/contracts', { rows: f.latest, show: ['buyer', 'holder'] }) %>
+<%- include('partials/market-notes') %>
+<%- include('partials/foot') %>

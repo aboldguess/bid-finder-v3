@@ -1,0 +1,44 @@
+<%- include('partials/head', { title: a.title }) %>
+<p class="back"><a href="/renewals">← Renewals</a></p>
+<article class="detail">
+  <header class="detail-head">
+    <span class="score big <%= fmt.band(match.score) %>" title="Fit score, out of 100"><%= match.score %></span>
+    <div><h1><%= a.title %></h1>
+      <p class="meta"><span class="tag tender"><%= a.framework ? 'Framework' : 'Contract' %></span><% if (a.status === 'ended') { %><span class="tag stage">Ended early or completed</span><% } %><span><%= sourceNames[a.source_key] || a.source_key %></span></p></div>
+  </header>
+  <% back.forEach(o => { %><p class="headstart">⚑ This looks like it is being bought again: <a href="/o/<%= o.id %>" style="color: inherit"><%= o.title %></a>, <%= o.phase === 'planned' ? 'coming up' : o.closes_at ? 'closes ' + fmt.date(o.closes_at) : 'open now' %></p><% }) %>
+  <% if (a.ends_at) { const now = Date.now(); const steps = [
+      { label: 'Awarded', when: fmt.date(a.awarded_at), at: a.awarded_at },
+      a.starts_at ? { label: 'Started', when: fmt.date(a.starts_at), at: a.starts_at } : null,
+      { label: 'Good time to get in touch', when: 'From ' + fmt.month(approach), at: approach },
+      { label: a.ends_estimated ? 'Ends (estimated)' : 'Ends', when: `${fmt.date(a.ends_at)}, ${fmt.gap(a.ends_at)}`, at: a.ends_at },
+      a.max_ends_at ? { label: 'Latest, if extended', when: fmt.date(a.max_ends_at), at: a.max_ends_at } : null,
+    ].filter(Boolean).filter(s => a.recurring || s.label !== 'Good time to get in touch').sort((x, y) => x.at.localeCompare(y.at)); const next = steps.findIndex(s => Date.parse(s.at) > now); %>
+    <ol class="timeline" aria-label="This contract's life"><% steps.forEach((s, i) => { %><li class="<%= Date.parse(s.at) <= now ? 'done' : i === next ? 'now' : '' %>"><strong><%= s.label %></strong><span><%= s.when %></span></li><% }) %></ol>
+  <% } %>
+  <div class="detail-grid">
+    <div>
+      <dl class="facts">
+        <dt>Won by</dt><dd><% a.holders.slice(0, 40).forEach((s, i) => { %><%= i ? ', ' : '' %><a href="/market/suppliers/<%= s.id %>"><%= fmt.company(s.name) %></a><% }) %><%= a.holders.length > 40 ? ` and ${a.holders.length - 40} more` : '' %></dd>
+        <dt>Buyer</dt><dd><a href="/market/buyers/<%= a.buyer_id %>"><%= fmt.company(a.buyer) %></a></dd>
+        <dt><%= a.framework ? 'Ceiling' : 'Value' %></dt><dd><%= a.value ? fmt.money(a.value, a.currency) : 'Not published' %><% if (a.framework && a.value) { %> <span class="muted">the most that could be spent through it, across all its suppliers</span><% } else if (a.value >= 1e9) { %> <span class="muted">unusually large, so check the notice. Left out of totals.</span><% } %></dd>
+        <% if (a.route) { %><dt>How it was let</dt><dd><%= fmt.route(a.route) %></dd><% } %>
+        <% if (a.bids) { %><dt>Bids received</dt><dd><%= a.bids %></dd><% } %>
+        <% if (a.location) { %><dt>Where</dt><dd><%= a.location %></dd><% } %>
+        <% if (a.cpv_codes) { %><dt>CPV</dt><dd class="chips"><% a.cpv_codes.split(' ').forEach(c => { %><a class="chip" href="/feed?view=all&cpv=<%= c %>"><%= c %></a><% }) %></dd><% } %>
+        <dt>Published</dt><dd><%= fmt.date(a.published_at) %></dd>
+      </dl>
+      <% if (a.summary) { %><h2>Description</h2><p class="prose"><%= a.summary %><%= a.summary.length >= 500 ? '…' : '' %></p><% } %>
+      <p class="row"><a class="button" href="<%= a.url %>" rel="noopener noreferrer" target="_blank">Open the award notice</a></p>
+    </div>
+    <aside>
+      <div class="panel stack">
+        <h2><%= following ? 'You are following this' : 'Want this next time?' %></h2>
+        <p class="watchnote"><%= a.ends_at ? 'We will email your team 12, 6 and 3 months before it ends, and as soon as a tender that looks like it appears.' : 'We will email your team as soon as a tender that looks like it appears.' %></p>
+        <%- include('partials/follow', { kind: 'award', id: a.id, on: following, label: 'Follow this contract' }) %>
+      </div>
+      <% if (match.reasons.length) { %><div class="panel"><h2>Why it scored <%= match.score %></h2><ul class="reasons vertical"><% match.reasons.forEach(r => { %><li><%= r %></li><% }) %></ul></div><% } %>
+    </aside>
+  </div>
+</article>
+<%- include('partials/foot') %>

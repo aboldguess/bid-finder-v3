@@ -1,0 +1,10 @@
+<%- include('partials/head', { title: 'Search the market', wide: true }) %>
+<div class="pagehead"><h1><%= q ? `Results for “${q}”` : 'Search the market' %></h1></div>
+<%- include('partials/market-nav', { tab: '', q }) %>
+<div class="columns even">
+  <section><div class="sectionhead"><h2>Companies</h2></div><ul class="list panel"><% r.suppliers.forEach(p => { %><li><a href="/market/suppliers/<%= p.id %>"><%= fmt.company(p.name) %></a><span class="muted"><%= p.n %> <%= p.n === 1 ? 'win' : 'wins' %></span></li><% }) %><% if (!r.suppliers.length) { %><li class="muted">No companies found.</li><% } %></ul></section>
+  <section><div class="sectionhead"><h2>Buyers</h2></div><ul class="list panel"><% r.buyers.forEach(p => { %><li><a href="/market/buyers/<%= p.id %>"><%= fmt.company(p.name) %></a><span class="muted"><%= p.n %> <%= p.n === 1 ? 'award' : 'awards' %></span></li><% }) %><% if (!r.buyers.length) { %><li class="muted">No buyers found.</li><% } %></ul></section>
+</div>
+<div class="sectionhead"><h2>Contracts</h2></div>
+<%- include('partials/contracts', { rows: r.awards, show: ['buyer', 'holder'] }) %>
+<%- include('partials/foot') %>

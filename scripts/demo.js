@@ -12,6 +12,7 @@ const { values } = parseArgs({ options: { port: { type: 'string', short: 'p' } }
 
 const { getDb } = await import('../src/db/index.js');
 const { ensureSources, saveOpportunities } = await import('../src/ingest/run.js');
+const { saveDemoAwards } = await import('./demo-awards.js');
 const { setState } = await import('../src/match/feed.js');
 const bcrypt = (await import('bcryptjs')).default;
 
@@ -75,6 +76,7 @@ if (db.prepare('SELECT COUNT(*) AS n FROM opportunities').get().n === 0) {
     db.prepare(`UPDATE sources SET last_run_at = datetime('now'), last_status = 'ok', last_found = ?, last_new = ?, next_run_at = ? WHERE key = ?`).run(items.length, items.length, day(365), key);
     db.prepare(`INSERT INTO source_runs (source_key, status, found, added, duration_ms) VALUES (?, 'ok', ?, ?, ?)`).run(key, items.length, items.length, 900 + items.length * 310);
   }
+  saveDemoAwards(db);
   const user = db.prepare("INSERT INTO users (email, name, password_hash, is_platform_admin, email_verified_at) VALUES (?, ?, ?, 1, datetime('now'))").run('demo@example.com', 'Demo User', await bcrypt.hash('demo-password-123', 10)).lastInsertRowid;
   const org = db.prepare(`INSERT INTO orgs (name) VALUES ('Northfield Engineering')`).run().lastInsertRowid;
   db.prepare(`INSERT INTO memberships (user_id, org_id, role) VALUES (?, ?, 'owner')`).run(user, org);

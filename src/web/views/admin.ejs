@@ -27,6 +27,16 @@
   </tbody>
 </table></div>
 
+<div class="sectionhead" id="awards"><h2>Award history</h2><span class="muted">Database <%= (size.total / 1e6).toFixed(0) %> MB<%= size.awards ? `, of which award data ${(size.awards / 1e6).toFixed(0)} MB` : '' %></span></div>
+<div class="panel">
+  <% if (!backfills.length) { %><p class="muted">Not started yet. It begins on its own once the scheduler is running and Find a Tender or Contracts Finder is on.</p><% } %>
+  <% backfills.forEach(b => { %>
+    <p><strong><%= b.name %></strong>: <%= b.finished_at ? `complete back to ${fmt.date(b.until_day)}` : `${b.enabled ? 'reading' : 'stopped at'} ${fmt.date(b.next_day)}, going back to ${fmt.date(b.until_day)}` %> · <%= b.awards.toLocaleString('en-GB') %> awards from <%= b.notices.toLocaleString('en-GB') %> notices<% if (b.waiting) { %> <span class="error">Waiting to retry: <%= b.last_error %></span><% } %><% if (b.skipped.length) { %> <span class="muted">Days the portal would not serve: <%= b.skipped.join(', ') %></span><% } %></p>
+    <div class="progress" role="progressbar" aria-valuenow="<%= b.percent %>" aria-valuemin="0" aria-valuemax="100" aria-label="<%= b.name %> award history"><span style="width: <%= b.percent %>%"></span></div>
+  <% }) %>
+  <p class="muted small-print"><%= market.awards.toLocaleString('en-GB') %> contracts, <%= market.suppliers.toLocaleString('en-GB') %> suppliers and <%= market.buyers.toLocaleString('en-GB') %> buyers so far.</p>
+</div>
+
 <div class="columns even">
   <section id="credentials">
     <h2>Credential vault</h2>

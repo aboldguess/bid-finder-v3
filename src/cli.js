@@ -12,6 +12,9 @@ Commands
   worker                   Run only the background scheduler (fetching, alerts,
                            digests, backups), for use with serve --no-scheduler
   ingest [source-key]      Fetch every enabled source now, or just one
+  backfill                 Read past contract award notices now, back to
+                           AWARD_HISTORY_DAYS, until done or stopped (Ctrl+C).
+                           The scheduler does the same in the background.
   alerts                   Send saved-search alerts that are due
   digest                   Build and send the digests that are due
   sources                  List sources with the result of their last run
@@ -137,6 +140,19 @@ if (values.help || command === 'help') {
     console.table(results);
     await runAlerts(db);
     if (results.some((r) => r.error)) process.exitCode = 1;
+  } else if (command === 'backfill') {
+    const { ensureSources } = await import('./ingest/run.js');
+    const { backfillStatus, runBackfill } = await import('./awards/backfill.js');
+    const db = getDb();
+    ensureSources(db);
+    let last = 0;
+    const report = () => { for (const b of backfillStatus(db)) console.log(`${b.name}: ${b.percent}%, ${b.finished_at ? `complete back to ${b.until_day}` : `reading ${b.next_day}`}, ${b.awards} awards${b.waiting ? ` (waiting to retry: ${b.last_error})` : ''}`); };
+    const pending = () => backfillStatus(db).some((b) => b.enabled && !b.finished_at);
+    do {
+      await runBackfill(db, { budgetMs: Infinity, onPage: () => { if (Date.now() - last > 30e3) { last = Date.now(); report(); } } });
+      if (pending()) await new Promise((r) => { setTimeout(r, 30e3); });
+    } while (pending());
+    report();
   } else if (command === 'alerts') {
     const { runAlerts } = await import('./notify/alerts.js');
     console.table(await runAlerts(getDb()));

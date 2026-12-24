@@ -3,7 +3,7 @@
 // Sell2Wales all publish OCDS, each with its own quirks, so this reads
 // defensively: values may sit on the tender or its lots, CPV codes on the
 // tender, its items or their additional classifications.
-import { clean, countryCode, cpvCode, isoOrNull, uniq } from './util.js';
+import { clean, countryCode, cpvCode, isoOrNull, ukRegion, uniq } from './util.js';
 
 const CLOSED = new Set(['complete', 'cancelled', 'unsuccessful', 'withdrawn']);
 
@@ -70,7 +70,7 @@ export function mapRelease(r, { noticeUrl }) {
   const buyerParty = (r.parties || []).find((p) => (p.roles || []).includes('buyer') || (p.roles || []).includes('procuringEntity'));
   const buyer = r.buyer?.name || buyerParty?.name || '';
   const addresses = (t.items || []).flatMap((i) => i.deliveryAddresses || (i.deliveryAddress ? [i.deliveryAddress] : []));
-  const regions = uniq(addresses.map((a) => clean(a.region || a.locality)));
+  const regions = uniq(addresses.map((a) => ukRegion(a.region) || clean(a.locality)));
   const country = uniq([...addresses.map((a) => countryCode(a.country || a.countryName)), countryCode(buyerParty?.address?.country || buyerParty?.address?.countryName)])[0] || '';
   const cpv = classifications(t);
   const value = tenderValue(t);

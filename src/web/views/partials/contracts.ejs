@@ -1,0 +1,15 @@
+<%# A table of contracts. Expects: rows (awards with holders); show: 'buyer' and/or 'holder' columns %>
+<div class="table-wrap"><table class="table contracts">
+  <thead><tr><th>Contract</th><% if (show.includes('buyer')) { %><th>Buyer</th><% } %><% if (show.includes('holder')) { %><th>Won by</th><% } %><th class="num">Value</th><th>Awarded</th><th>Ends</th></tr></thead>
+  <tbody>
+  <% rows.forEach(a => { %><tr>
+    <td><a href="/market/contracts/<%= a.id %>"><%= a.title %></a></td>
+    <% if (show.includes('buyer')) { %><td><a class="quiet" href="/market/buyers/<%= a.buyer_id %>"><%= fmt.company(a.buyer) %></a></td><% } %>
+    <% if (show.includes('holder')) { %><td><% a.holders.slice(0, 2).forEach((s, i) => { %><%= i ? ', ' : '' %><a class="quiet" href="/market/suppliers/<%= s.id %>"><%= fmt.company(s.name) %></a><% }) %><%= a.holders.length > 2 ? ` +${a.holders.length - 2}` : '' %></td><% } %>
+    <td class="num"><%= a.value ? fmt.value({ award_max: a.value, currency: a.currency, type: 'tender' }) : '–' %><% if (a.framework) { %><small title="A framework's value is the most that could be spent through it, not money won">ceiling</small><% } %></td>
+    <td class="nowrap"><%= fmt.month(a.awarded_at) %></td>
+    <td class="nowrap"><%= a.ends_at ? fmt.month(a.ends_at) : '–' %></td>
+  </tr><% }) %>
+  <% if (!rows.length) { %><tr><td colspan="6" class="empty">None yet.</td></tr><% } %>
+  </tbody>
+</table></div>

@@ -20,7 +20,7 @@ export function watchConnector({ key, name, homepage, parts, match, intervalMinu
       const errors = [];
       for (const { connector, config = {}, filter = match } of parts) {
         try {
-          const items = await connector.fetch({ ...ctx, config });
+          const items = await connector.fetch({ ...ctx, config, onReleases: undefined });
           for (const item of items) {
             if (filter && !filter.test(`${item.funder} ${item.eligibility}`)) continue;
             all.set(`${connector.key}:${item.external_id}`, { ...item, external_id: `${connector.key}:${item.external_id}`, type: connector.type });

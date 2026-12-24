@@ -39,6 +39,11 @@ export const openapi = () => ({
         responses: { 200: { description: 'The updated opportunity.', ...json(ref('Opportunity')) } },
       },
     },
+    '/renewals': { get: { summary: 'Awarded contracts ending in the next two years, soonest first', parameters: [
+      ['view', 'matches (default: fit your profile), following or all.', 'string'], ['q', 'Search the work, buyer or holder.', 'string'], ['min_value', 'Minimum contract value.', 'number'],
+      ['oneoff', '1 to include one-off jobs and building works.', 'string'], ['limit', 'Page size, up to 200. Default 50.', 'integer'], ['offset', 'Number of items to skip.', 'integer'],
+    ].map(([name, description, type]) => ({ name, in: 'query', description, schema: { type } })), responses: { 200: { description: 'A page of contracts.', ...json(list('Contract')) } } } },
+    '/contracts/{id}': { get: { summary: 'Get one awarded contract', parameters: [idParam], responses: { 200: { description: 'The contract.', ...json(ref('Contract')) }, 404: { description: 'Not found.' } } } },
     '/saved-searches': { get: { summary: 'List saved searches', responses: { 200: { description: 'Saved searches.' } } } },
     '/saved-searches/{id}/results': { get: { summary: 'Current matches for a saved search', parameters: [idParam], responses: { 200: { description: 'Matching opportunities.', ...json(list('Opportunity')) } } } },
     '/sources': { get: { summary: 'Sources and the outcome of their last run', responses: { 200: { description: 'Sources.' } } } },
@@ -47,6 +52,20 @@ export const openapi = () => ({
   components: {
     securitySchemes: { bearer: { type: 'http', scheme: 'bearer' } },
     schemas: {
+      Contract: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }, source: { type: 'string' }, title: { type: 'string' }, summary: { type: 'string' },
+          buyer: { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' } } },
+          suppliers: { type: 'array', items: { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, sme: { type: ['boolean', 'null'] } } } },
+          value: { type: ['number', 'null'] }, currency: { type: 'string' },
+          framework: { type: 'boolean', description: 'True for a place on a framework: value is then a ceiling, not money won.' },
+          route: { type: ['string', 'null'], description: 'open, limited, calloff (bought through a framework) or direct (no competition).' }, bids: { type: ['integer', 'null'] },
+          cpv_codes: { type: 'array', items: { type: 'string' } }, location: { type: 'string' }, awarded_at: { type: 'string' }, starts_at: { type: ['string', 'null'] },
+          ends_at: { type: ['string', 'null'] }, ends_estimated: { type: 'boolean' }, max_ends_at: { type: ['string', 'null'], description: 'Latest end if every extension is used.' },
+          status: { type: 'string', enum: ['active', 'ended'] }, url: { type: 'string' }, app_url: { type: 'string' }, score: { type: ['integer', 'null'] }, reasons: { type: 'array', items: { type: 'string' } },
+        },
+      },
       Opportunity: {
         type: 'object',
         properties: {

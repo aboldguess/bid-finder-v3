@@ -145,21 +145,23 @@ test('Find a Tender: maps OCDS releases, keeps the latest per procurement, drops
 
 test('Find a Tender: follows the cursor, asks only for what changed since the last run', async () => {
   const urls = [];
+  const seen = [];
   const page2 = JSON.stringify({ releases: [] });
   const items = await findATender.fetch({
-    now, since: '2026-10-31T06:00:00.000Z',
+    now, since: '2026-10-31T06:00:00.000Z', onReleases: (r) => seen.push(r.length),
     get: async (url) => { urls.push(url); return urls.length === 1 ? fixture('find-a-tender.json') : page2; },
   });
-  assert.equal(urls.length, 3);
-  assert.match(urls[0], /stages=tender&limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
+  assert.equal(urls.length, 2);
+  assert.match(urls[0], /limit=100&updatedFrom=2026-10-31T05:00:00&updatedTo=2026-11-01T12:00:00$/);
+  assert.ok(urls.every((u) => !/stages=/.test(u)), 'the portal drops Procurement Act notices when asked for one stage');
   assert.match(urls[1], /cursor=abc123/);
-  assert.match(urls[2], /stages=planning&limit=100&updatedFrom=2026-10-31T05:00:00/, 'planning notices are asked for on their own');
   assert.equal(items.length, 1);
+  assert.ok(seen.length >= 1, 'every page is offered to the award reader');
 
-  // If the planning stage fails, the open tenders already found are kept.
+  // If a later page fails, the open tenders already found are kept.
   const err = await findATender.fetch({
     now, since: '2026-10-31T06:00:00.000Z',
-    get: async (url) => { if (/stages=planning/.test(url)) throw new Error('Timed out'); return /cursor/.test(url) ? page2 : fixture('find-a-tender.json'); },
+    get: async (url) => { if (/cursor/.test(url)) throw new Error('Timed out'); return fixture('find-a-tender.json'); },
   }).catch((e) => e);
   assert.match(err.message, /Timed out/);
   assert.equal(err.partialItems.length, 1);

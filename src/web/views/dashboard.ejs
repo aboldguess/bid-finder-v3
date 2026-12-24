@@ -7,6 +7,7 @@
   <a class="kpi" href="/feed?sort=newest"><span class="kpi-n"><%= summary.new24h %></span><span class="kpi-l">New in 24 hours</span><span class="kpi-s"><%= summary.new7d %> this week</span></a>
   <a class="kpi <%= summary.closingSoonCount ? 'warn' : '' %>" href="/feed?sort=deadline"><span class="kpi-n"><%= summary.closingSoonCount %></span><span class="kpi-l">Closing within 7 days</span></a>
   <a class="kpi kpi-plan" href="/coming-up"><span class="kpi-n"><%= summary.comingUp %></span><span class="kpi-l">Coming up that fit you</span><span class="kpi-s"><%= summary.comingUp90 %> within 90 days<%= summary.headStart.medianDays != null ? ` · ${summary.headStart.medianDays} days' warning` : '' %></span></a>
+  <% if (ahead) { %><a class="kpi" href="/renewals"><span class="kpi-n"><%= ahead.act.toLocaleString('en-GB') %></span><span class="kpi-l">Renewals that fit you</span><span class="kpi-s">Ending in 3 to 12 months</span></a><% } %>
   <a class="kpi" href="/feed?view=starred"><span class="kpi-n"><%= summary.shortlisted %></span><span class="kpi-l">Shortlisted</span></a>
   <a class="kpi" href="/pipeline"><span class="kpi-n"><%= summary.pipelineValue ? fmt.value({ award_max: summary.pipelineValue, currency: 'GBP', type: 'tender' }) : '0' %></span><span class="kpi-l">Live pipeline value</span><span class="kpi-s"><%= (summary.stages.qualifying || 0) + (summary.stages.bidding || 0) + (summary.stages.submitted || 0) %> bids in progress</span></a>
 </section>
@@ -39,6 +40,12 @@
       <% }) %>
       <% if (!summary.nextUp.length) { %><li class="muted">No announced tenders that fit you yet.</li><% } %>
     </ul>
+    <% if (nextRenewals.length) { %>
+    <div class="sectionhead"><h2>Up for renewal</h2><a href="/renewals">See all</a></div>
+    <ul class="list panel">
+      <% nextRenewals.forEach(a => { %><li><a href="/market/contracts/<%= a.id %>"><%= a.title %></a><span class="muted">Ends <%= fmt.month(a.ends_at) %></span></li><% }) %>
+    </ul>
+    <% } %>
     <div class="sectionhead"><h2>Saved searches</h2><a href="/searches">Manage</a></div>
     <ul class="list panel">
       <% searches.forEach(s => { %><li><a href="/searches/<%= s.id %>"><%= s.name %></a><span class="muted"><%= s.frequency === 'off' ? 'No alerts' : s.frequency + ' alerts' %></span></li><% }) %>

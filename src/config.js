@@ -58,6 +58,8 @@ export const config = {
   maintenanceCron: process.env.MAINTENANCE_CRON || '15 3 * * *',
   timezone: process.env.TZ || 'Europe/London',
   maxPagesPerSource: Number(process.env.MAX_PAGES_PER_SOURCE || 40),
+  // How far back to read contract award notices, in days (0 turns award data off).
+  awardHistoryDays: Number(process.env.AWARD_HISTORY_DAYS || 1095),
   retentionDays: Number(process.env.RETENTION_DAYS || 180),
   backupsToKeep: Number(process.env.BACKUPS_TO_KEEP || 7),
   // Sent with every request so portal operators can see who is calling and get in touch.

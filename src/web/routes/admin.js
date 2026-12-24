@@ -3,6 +3,9 @@
 import crypto from 'node:crypto';
 import { connectorForSource } from '../../connectors/index.js';
 import { isIngestRunning, linkDuplicates, runAll, testSource } from '../../ingest/run.js';
+import { backfillStatus } from '../../awards/backfill.js';
+import { totals } from '../../awards/market.js';
+import { databaseSize } from '../../db/index.js';
 import { runAlerts } from '../../notify/alerts.js';
 import { assertPublicUrl } from '../../http/ssrf.js';
 import { saveCredential } from '../../secrets/vault.js';
@@ -47,6 +50,7 @@ export function adminRoutes(app, ctx) {
   const fieldsFor = (source) => (source.kind === 'builtin' ? connectorForSource(source)?.settings || [] : CUSTOM_FIELDS[source.kind] || []);
 
   app.get('/admin', guard, (req, res) => {
+    Object.assign(res.locals, { backfills: backfillStatus(db), market: totals(db), size: databaseSize(db) });
     const sources = db.prepare(`
       SELECT s.*, c.name AS credential_name, og.name AS org_name,
         (SELECT COUNT(*) FROM opportunities o WHERE o.source_key = s.key AND (o.closes_at IS NULL OR o.closes_at > ?)) AS open_count

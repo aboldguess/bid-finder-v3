@@ -6,6 +6,9 @@ import Database from 'better-sqlite3';
 import { config } from './config.js';
 import { log } from './log.js';
 import { prune, runAll } from './ingest/run.js';
+import { runBackfill } from './awards/backfill.js';
+import { pruneAwards } from './awards/store.js';
+import { runMarketNotices } from './notify/market.js';
 import { runAlerts } from './notify/alerts.js';
 import { runDigests } from './notify/digest.js';
 
@@ -63,9 +66,12 @@ export async function startScheduler(db) {
   // Sources that are due run on the next minute; a fresh install starts straight away.
   setTimeout(safely('Ingest', () => tick(db)), 2000).unref();
   cron.schedule('* * * * *', safely('Ingest', () => tick(db)), opts);
-  cron.schedule(config.digestCron, safely('Digests', async () => { await runDigests(db); await runAlerts(db); }), opts);
+  // Award history fills in between fetches, on its own timer so neither waits for the other.
+  cron.schedule('* * * * *', safely('Award history', () => runBackfill(db)), opts);
+  cron.schedule(config.digestCron, safely('Digests', async () => { await runDigests(db); await runAlerts(db); await runMarketNotices(db); }), opts);
   cron.schedule(config.maintenanceCron, safely('Maintenance', async () => {
     const removed = prune(db);
+    pruneAwards(db);
     refreshStats(db, 0);
     const file = await backup(db);
     log.info(`Maintenance: removed ${removed} expired opportunities, backed up to ${file}`);
