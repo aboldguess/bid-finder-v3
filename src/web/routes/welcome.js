@@ -3,6 +3,7 @@
 // and save. Everything can be refined later on the profile page.
 import { VISIBLE } from '../../match/visibility.js';
 import { getFeed, getProfile } from '../../match/feed.js';
+import { phrases } from '../../match/finder.js';
 import { mergePresets, presets } from '../../match/presets.js';
 import { cpvPrefix, splitList } from '../../match/score.js';
 import { recheckSearches } from '../../notify/alerts.js';
@@ -30,6 +31,23 @@ export function draftProfile(saved, body) {
   };
 }
 
+// Saves a draft as the organisation's profile and turns on the daily digest. Returns the feed's size.
+function saveDraft(db, orgId, email, draft) {
+  db.prepare(`
+    UPDATE profiles SET keywords = ?, cpv_codes = ?, types = ?, countries = ?,
+      digest_frequency = COALESCE(NULLIF(digest_frequency, ''), 'daily'),
+      digest_emails = CASE WHEN digest_emails = '' OR digest_emails IS NULL THEN ? ELSE digest_emails END,
+      updated_at = datetime('now')
+    WHERE org_id = ?
+  `).run(draft.keywords, draft.cpv_codes, draft.types, draft.countries, email, orgId);
+  recheckSearches(db, { orgId });
+  return { total: getFeed(db, orgId, { view: 'matches', limit: 0 }).total };
+}
+
+// The same, from what someone picked in the public finder before signing up.
+export const saveChoices = (db, orgId, email, q) =>
+  saveDraft(db, orgId, email, draftProfile(getProfile(db, orgId), { presets: q.presets, keywords: phrases(q.keywords).join(','), countries: q.countries }));
+
 export function welcomeRoutes(app, ctx) {
   const { db, flash, requireUser } = ctx;
 
@@ -56,15 +74,7 @@ export function welcomeRoutes(app, ctx) {
       flash(req, 'Pick at least one kind of work, or type a few words that describe it.');
       return res.redirect('/welcome');
     }
-    db.prepare(`
-      UPDATE profiles SET keywords = ?, cpv_codes = ?, types = ?, countries = ?,
-        digest_frequency = COALESCE(NULLIF(digest_frequency, ''), 'daily'),
-        digest_emails = CASE WHEN digest_emails = '' OR digest_emails IS NULL THEN ? ELSE digest_emails END,
-        updated_at = datetime('now')
-      WHERE org_id = ?
-    `).run(draft.keywords, draft.cpv_codes, draft.types, draft.countries, req.user.email, req.org.id);
-    recheckSearches(db, { orgId: req.org.id });
-    const { total } = getFeed(db, req.org.id, { view: 'matches', limit: 0 });
+    const { total } = saveDraft(db, req.org.id, req.user.email, draft);
     ctx.audit(req, 'onboarding', `${draft.presets.join(', ') || 'own keywords'}; ${total} matches`);
     flash(req, `Your feed is ready: ${total.toLocaleString('en-GB')} open ${total === 1 ? 'opportunity matches' : 'opportunities match'}, best first. A daily email of new matches goes to ${req.user.email}. Fine-tune it any time on the Profile page.`);
     res.redirect('/feed');

@@ -4,7 +4,10 @@ import { config } from '../../config.js';
 import { HONEYPOT, looksLikeBot, loginThrottle, markFormShown, tooMany } from '../security.js';
 import { localPath, newToken, sha256, validEmail } from '../context.js';
 import { createUser, MIN_PASSWORD } from '../../users.js';
-import { entitlement, overLimit } from '../../billing/plans.js';
+import { entitlement, getSetting, overLimit } from '../../billing/plans.js';
+import { finderQuery, isEmptyQuery, queryString } from '../../match/finder.js';
+import { saveChoices } from './welcome.js';
+import { refFrom } from './try.js';
 
 class SeatError extends Error {}
 
@@ -21,7 +24,10 @@ export function accountRoutes(app, ctx) {
     if (!invite && !ctx.registrationOpen(config)) return res.status(403).render('error', { message: 'Sign-up is closed on this server. Ask your administrator for an invitation.' });
     const first = db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0;
     markFormShown(req);
-    res.status(status).render('register', { error, form: { email: invite?.email || '', ...form }, invite, inviteToken: req.params.token || '', first, honeypot: HONEYPOT });
+    // What they chose in the public finder comes along, so nobody describes their firm twice.
+    const choices = config.hosted && !invite && !first ? finderQuery(req.body?.setup ? Object.fromEntries(new URLSearchParams(String(req.body.setup))) : req.query) : null;
+    const setup = choices && !isEmptyQuery(choices) ? { ...ctx.finderView(choices), query: queryString(choices) } : null;
+    res.status(status).render('register', { setup, ref: refFrom(req), trialDays: getSetting(db, 'trial_days', '14'), error, form: { email: invite?.email || '', ...form }, invite, inviteToken: req.params.token || '', first, honeypot: HONEYPOT });
   };
 
   app.get('/register', (req, res) => registerPage(req, res));
@@ -101,10 +107,17 @@ export function accountRoutes(app, ctx) {
     const userId = created.id;
     const emailed = config.hosted && await ctx.sendVerification({ id: userId, email: created.email, name: created.name });
     audit(req, invite ? 'signup.invited' : 'signup', `${form.email}${invite ? '' : ` started ${form.orgName}`}`);
+    if (config.hosted) ctx.visits.count('signup', req.body.ref);
+    const choices = config.hosted && !invite && req.body.setup ? finderQuery(Object.fromEntries(new URLSearchParams(String(req.body.setup)))) : null;
+    const ready = choices && !isEmptyQuery(choices) ? saveChoices(db, created.orgId, created.email, choices) : null;
     req.session.regenerate(() => {
       req.session.userId = userId;
       const check = emailed ? ` We have sent a link to ${created.email} to confirm your address.` : '';
       flash(req, (invite ? `Welcome to ${invite.org_name}.` : (config.hosted ? 'Welcome. Three quick questions and your feed is ready.' : 'Welcome. Tell us what you are looking for and every opportunity will be ranked for you.')) + check);
+      if (ready) {
+        flash(req, `Welcome. Your feed is ready: ${ready.total.toLocaleString('en-GB')} ${ready.total === 1 ? 'match' : 'matches'}, best first. A daily email of new ones ${emailed ? `starts once you confirm your address from the link we have sent to ${created.email}` : `goes to ${created.email}`}.`);
+        return res.redirect('/feed');
+      }
       // Hosted sign-ups go through the quick welcome set-up; self-hosted keeps the full profile page.
       res.redirect(invite ? '/dashboard' : config.hosted ? '/welcome' : '/profile');
     });

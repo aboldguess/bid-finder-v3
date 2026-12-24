@@ -34,12 +34,15 @@ export function cpvMatch(oppCodes, prefixes) {
   return null;
 }
 
+// A plain search first: it is several times faster than the pattern and rules out nearly every keyword.
+const mentions = (k, text, lower) => lower.includes(k.low) && k.re.test(text);
+
 // Feeds score thousands of rows against one profile, so parse it once.
 const compiled = new WeakMap();
 function compile(profile) {
   let c = compiled.get(profile);
   if (!c) {
-    const res = (text) => splitList(text).map((kw) => ({ kw, re: wordRe(kw) }));
+    const res = (text) => splitList(text).map((kw) => ({ kw, low: kw.toLowerCase(), re: wordRe(kw) }));
     c = {
       types: splitList(profile.types || 'grant'),
       keywords: res(profile.keywords),
@@ -49,6 +52,7 @@ function compile(profile) {
       cpv: splitList(profile.cpv_codes).map(cpvPrefix).filter((p) => /^\d{2,8}$/.test(p)),
       countries: splitList(profile.countries).map((x) => x.toUpperCase()),
     };
+    c.few = c.keywords.length > 0 && c.keywords.length <= 4 && !c.cpv.length;
     compiled.set(profile, c);
   }
   return c;
@@ -61,13 +65,19 @@ export function scoreOpportunity(opp, profile, now = Date.now()) {
   if (opp.closes_at && Date.parse(opp.closes_at) < now) return { score: 0, excluded: true, reasons: ['Closed'] };
 
   const text = `${opp.title} ${opp.summary} ${opp.eligibility} ${opp.funder}`;
-  const excluded = p.excluded.find((k) => k.re.test(text));
+  const lower = text.toLowerCase();
+  const excluded = p.excluded.find((k) => mentions(k, text, lower));
   if (excluded) return { score: 0, excluded: true, reasons: [`Mentions "${excluded.kw}", which you excluded`] };
 
   let score = 0;
-  const inTitle = p.keywords.filter((k) => k.re.test(opp.title));
-  const inBody = p.keywords.filter((k) => !inTitle.includes(k) && k.re.test(text));
-  score += Math.min(45, inTitle.length * 20) + Math.min(25, inBody.length * 8);
+  const found = p.keywords.filter((k) => mentions(k, text, lower));
+  const inTitle = found.filter((k) => k.re.test(opp.title));
+  const inBody = found.filter((k) => !inTitle.includes(k));
+  // Someone who gave only a few words, and no categories, meant each of them: a hit counts for more.
+  // The extra is added at the end, and only for a notice that is in the right place.
+  const usual = Math.min(45, inTitle.length * 20) + Math.min(25, inBody.length * 8);
+  let extra = p.few ? Math.min(70, inTitle.length && 40 + inTitle.length * 15) + Math.min(30, inBody.length * 20) - usual : 0;
+  score += usual;
   if (inTitle.length) reasons.push(`Title mentions ${inTitle.map((k) => `"${k.kw}"`).join(', ')}`);
   if (inBody.length) reasons.push(`Description mentions ${inBody.map((k) => `"${k.kw}"`).join(', ')}`);
 
@@ -82,6 +92,7 @@ export function scoreOpportunity(opp, profile, now = Date.now()) {
     if (p.countries.includes(opp.country)) score += 5;
     else {
       score -= 30;
+      extra = 0;
       reasons.push(`Outside your countries (${opp.country})`);
     }
   }
@@ -92,6 +103,7 @@ export function scoreOpportunity(opp, profile, now = Date.now()) {
       if (opp.location) reasons.push(`Open in your area (${opp.location})`);
     } else {
       score -= 25;
+      extra = 0;
       reasons.push(`Location may not cover you (${opp.location})`);
     }
   }
@@ -127,5 +139,5 @@ export function scoreOpportunity(opp, profile, now = Date.now()) {
     else score += 5;
   }
 
-  return { score: Math.max(0, Math.min(100, Math.round(score))), excluded: false, reasons };
+  return { score: Math.max(0, Math.min(100, Math.round(score + extra))), excluded: false, reasons };
 }

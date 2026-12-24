@@ -53,6 +53,8 @@ export const config = {
   allowRegistration: bool(process.env.ALLOW_REGISTRATION),
   // Sign-up forms sent sooner than this after they were shown are treated as bots.
   signupMinSeconds: Number(process.env.SIGNUP_MIN_SECONDS ?? 3),
+  // Hosted mode: the most pages one address may ask for in a minute.
+  requestsPerMinute: Number(process.env.REQUESTS_PER_MINUTE || 300),
   scheduler: !bool(process.env.DISABLE_SCHEDULER),
   digestCron: process.env.DIGEST_CRON || '0 7 * * *',
   maintenanceCron: process.env.MAINTENANCE_CRON || '15 3 * * *',

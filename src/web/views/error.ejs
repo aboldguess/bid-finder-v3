@@ -1,3 +1,9 @@
-<%- include('partials/head', { title: 'Error' }) %>
-<section class="narrow panel"><h1>Sorry</h1><p><%= message %></p><p><a href="/">Go to the home page</a></p></section>
+<% const code = statusCode(); const heading = locals.title || ({ 400: 'That did not go through', 402: 'Your trial has ended', 403: 'You can\'t open this', 404: 'We can\'t find that page', 413: 'That is too big', 429: 'Too many tries' })[code] || (code >= 500 ? 'Something broke on our side' : 'That did not work'); %>
+<%- include('partials/head', { title: heading }) %>
+<section class="narrow panel problem">
+  <h1><%= heading %></h1>
+  <p><%= message %></p>
+  <p class="row"><a class="button" href="<%= user ? '/dashboard' : '/' %>"><%= user ? 'Go to your dashboard' : 'Go to the home page' %></a><% if (user) { %><a class="button ghost" href="/feed">See opportunities</a><% } else { %><a class="button ghost" href="/login">Sign in</a><% } %></p>
+  <% if (hosted && code >= 500) { %><p class="muted"><a href="/feedback?from=<%= encodeURIComponent(path) %>">Tell us what you were doing</a> and we will look into it.</p><% } %>
+</section>
 <%- include('partials/foot') %>

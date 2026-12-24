@@ -3,6 +3,25 @@
   <% if (hosted) { %><a class="button small ghost" href="/admin/plans">Plans, prices and promotions</a><a class="button small ghost" href="/admin/legal">Legal pages</a><% } %>
   <form method="post" action="/admin/ingest"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="button small" <%= ingesting ? 'disabled' : '' %>><%= ingesting ? 'Refresh running…' : 'Refresh all sources now' %></button></form>
 </div>
+<% if (hosted) { %>
+<div class="columns even">
+  <section id="launch">
+    <h2>Where people come from, last 30 days</h2>
+    <p class="muted">Add <code>?ref=name</code> to a link you post, such as <code>/?ref=reddit</code>, to see how it does. Daily totals only, nothing about any person.</p>
+    <div class="table-wrap"><table class="table compact">
+      <thead><tr><th>From</th><th>Visits</th><th>Used the finder</th><th>Opened the demo</th><th>Signed up</th></tr></thead>
+      <tbody><% launch.forEach(r => { %><tr><td><%= r.ref %></td><td><%= r.visit %></td><td><%= r.try %></td><td><%= r.demo %></td><td><strong><%= r.signup %></strong></td></tr><% }) %>
+      <% if (!launch.length) { %><tr><td colspan="5" class="muted">No visits counted yet.</td></tr><% } %></tbody>
+    </table></div>
+  </section>
+  <section id="feedback">
+    <h2>Feedback</h2>
+    <ul class="list panel"><% feedback.forEach(m => { %><li><span class="prose"><%= m.message %><small><%= fmt.stamp(m.created_at) %><% if (m.email) { %>, <a href="mailto:<%= m.email %>"><%= m.email %></a><% } %><% if (m.page) { %>, from <%= m.page %><% } %></small></span>
+      <form method="post" action="/admin/feedback/<%= m.id %>/delete"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link danger">Delete</button></form></li><% }) %>
+      <% if (!feedback.length) { %><li class="muted">Nothing yet. Messages from the feedback page appear here<%= supportEmail ? ` and go to ${supportEmail}` : '' %>.</li><% } %></ul>
+  </section>
+</div>
+<% } %>
 <div class="sectionhead"><h2>Sources</h2>
   <div class="row"><a class="button small ghost" href="/admin/sources/new?kind=rss">Add an RSS feed</a><a class="button small ghost" href="/admin/sources/new?kind=portal">Add a web portal</a></div>
 </div>

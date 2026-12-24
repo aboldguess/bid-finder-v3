@@ -1,0 +1,55 @@
+<%# Results of the public finder: the horizon chart, then the notices behind it. Expects finder, canRegister. %>
+<% const f = finder; const n = (x) => x.toLocaleString('en-GB'); const signup = `/register?${f.query}`; %>
+<div class="band navy horizon-band">
+  <div class="wrap">
+    <% if (f.items.length) { %>
+      <p class="found-line" data-status role="status"><strong><%= n(f.open) %></strong> open now<% if (f.planned) { %> and <strong><%= n(f.planned) %></strong> coming up<% } %> for <%= f.about %> in <%= f.where %>.<% if (f.closingSoon) { %> <%= n(f.closingSoon) %> <%= f.closingSoon === 1 ? 'closes' : 'close' %> within a week.<% } %></p>
+      <div class="horizon" aria-hidden="true">
+        <span class="horizon-y top">Best fit</span>
+        <div class="plot">
+          <% f.ticks.forEach((t) => { %><span class="tick" style="left:<%= t.x %>%"></span><% }) %>
+          <% f.items.forEach((o) => { if (o.x == null) return; %><a class="mark <%= o.kind %>" tabindex="-1" data-mark="<%= o.id %>" <% if (o.url) { %>href="<%= o.url %>" target="_blank" rel="noopener"<% } %> style="left:<%= o.x %>%;bottom:<%= o.y %>%" data-title="<%= o.title %>" data-meta="<%= [o.funder, o.worth].filter(Boolean).join(', ') %>" data-when="<%= o.when %>" data-score="<%= o.match.score %>"></a><% }) %>
+          <div class="tip" hidden></div>
+        </div>
+        <div class="axis"><% f.ticks.forEach((t, i) => { %><span class="<%= i === 0 ? 'first' : i === f.ticks.length - 1 ? 'last' : '' %>" style="left:<%= t.x %>%"><%= t.label %></span><% }) %></div>
+      </div>
+      <p class="key"><span><i class="mark tender"></i>Contract, by closing date</span><span><i class="mark grant"></i>Grant, by closing date</span><span><i class="mark planned"></i>Coming up, by expected date</span><% if (f.undated) { %><span class="key-note"><%= f.undated %> without a date <%= f.undated === 1 ? 'is' : 'are' %> only in the list</span><% } %></p>
+    <% } else if (!f.watching) { %>
+      <p class="found-line" data-status role="status">We are fetching today's notices right now. Matches will appear here in a few minutes. Until then, this is what one looks like.</p>
+    <% } else if (f.empty) { %>
+      <p class="found-line" data-status role="status">Type what you do, or pick a kind of work, and your matches appear here.</p>
+    <% } else { %>
+      <p class="found-line" data-status role="status">Nothing open for <%= f.about %> in <%= f.where %> today.</p>
+      <p class="found-hint">Shorter, plainer words find more: “welding” rather than “specialist welding contractor”. <% if (f.q.countries) { %><a href="/try?<%= f.query.replace(/countries=[^&]*/, 'countries=') %>" data-any-country>Look in any country</a>, or <% } else { %>Or <% } %><% if (canRegister) { %><a href="<%= signup %>">get an email the day one appears</a>.<% } %></p>
+    <% } %>
+  </div>
+</div>
+<% if (f.items.length) { const first = f.items.slice(0, 6); const rest = f.items.slice(6);
+  const row = (o) => { %>
+    <li class="found" data-row="<%= o.id %>">
+      <span class="fit <%= fmt.band(o.match.score) %>"><b><%= o.match.score %></b><span class="sr-only"> out of 100 fit</span></span>
+      <div>
+        <h3><% if (o.url) { %><a href="<%= o.url %>" target="_blank" rel="noopener"><%= o.title %></a><% } else { %><%= o.title %><% } %></h3>
+        <p class="found-meta"><% if (o.funder) { %><span><%= o.funder %></span><% } %><% if (o.worth) { %><span><strong><%= o.worth %></strong></span><% } %><span class="<%= o.soon ? 'soon' : '' %>"><i class="mark <%= o.kind %>"></i><%= o.when %></span></p>
+        <% if (o.match.reasons.length) { %><p class="found-why"><%= o.match.reasons.slice(0, 3).join('. ') %>.</p><% } %>
+      </div>
+    </li>
+  <% }; %>
+<div class="wrap found-area">
+  <% if (f.opening) { %><p class="found-example">Shown for a mechanical and manufacturing firm. Change it above to see your own.</p><% } %>
+  <ol class="found-list"><% first.forEach(row); %></ol>
+  <% if (rest.length) { %><details class="found-more"><summary>Show <%= rest.length %> more</summary><ol class="found-list"><% rest.forEach(row); %></ol></details><% } %>
+  <div class="keep">
+    <div>
+      <h2><%= f.total > f.max ? `These are the best ${f.max} of ${n(f.total)}` : f.total === 1 ? 'That is the only one today' : `That is all ${n(f.total)} today` %></h2>
+      <p>New notices are published every day. Keep this search and we email you the ones that fit.</p>
+    </div>
+    <div class="keep-actions">
+      <% if (canRegister) { %><a class="button big" href="<%= signup %>">Keep these matches</a><% } %>
+      <button class="button big ghost" type="button" data-copy="/try?<%= f.query %>" hidden>Copy a link to this</button>
+    </div>
+  </div>
+</div>
+<% } else if (!f.watching && locals.example) { %>
+<div class="wrap found-area"><div class="example-card" aria-label="An example match"><%- include('card', { o: example, interactive: false }) %></div></div>
+<% } %>

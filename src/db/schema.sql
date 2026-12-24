@@ -122,3 +122,22 @@ CREATE TABLE IF NOT EXISTS sessions (
   sess TEXT NOT NULL,
   expires INTEGER NOT NULL
 );
+
+-- Launch figures: daily totals by where visitors came from. Nothing about any person.
+CREATE TABLE IF NOT EXISTS visit_counts (
+  day TEXT NOT NULL,
+  ref TEXT NOT NULL,
+  step TEXT NOT NULL,
+  n INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, ref, step)
+) WITHOUT ROWID;
+
+-- Messages sent from the feedback page. The email is only there if the person chose to give it.
+CREATE TABLE IF NOT EXISTS feedback (
+  id INTEGER PRIMARY KEY,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  message TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  page TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires);

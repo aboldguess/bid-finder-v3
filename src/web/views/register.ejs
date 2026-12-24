@@ -3,8 +3,12 @@
   <h1><%= invite ? 'Join ' + invite.org_name : 'Create your account' %></h1>
   <% if (first) { %><p class="muted">This is the first account on this server, so it will be the administrator.</p><% } %>
   <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+  <% if (setup && setup.total) { %><p class="notice good">Your <%= setup.total.toLocaleString('en-GB') %> <%= setup.total === 1 ? 'match' : 'matches' %> for <%= setup.about %> will be waiting, with no more set-up.</p><% } %>
+  <% if (hosted && !invite && !first) { %><p class="muted">Free for <%= trialDays %> days. No card needed.</p><% } %>
   <form method="post" action="<%= inviteToken ? '/invite/' + inviteToken : '/register' %>" class="stack">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <% if (setup) { %><input type="hidden" name="setup" value="<%= setup.query %>"><% } %>
+    <input type="hidden" name="ref" value="<%= ref %>">
     <div class="hp" aria-hidden="true"><label>Leave this empty <input name="<%= honeypot %>" tabindex="-1" autocomplete="off"></label></div>
     <label>Your name <input name="name" required value="<%= form.name || '' %>" autocomplete="name"></label>
     <label>Work email <input type="email" name="email" required value="<%= form.email || '' %>" autocomplete="email"></label>
